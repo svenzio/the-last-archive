@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { useArchiveStore } from '../../store/useArchiveStore'
 import {
-  CINEMATIC_ACTS,
   CINEMATIC_TOTAL_DURATION,
+  PROLOGUE_ANALYSIS_TEXT,
+  PROLOGUE_ANOMALY_SUB,
+  PROLOGUE_ANOMALY_TITLE,
+  PROLOGUE_DURATION,
+  PROLOGUE_PROMPT_TEXT,
   getActForElapsed,
 } from '../../data/cinematicActs'
 import { narratorEngine } from '../../ai/narratorEngine'
@@ -16,36 +20,41 @@ export function IntroOverlay() {
   const enterArchive = useArchiveStore((state) => state.enterArchive)
   const finishCinematic = useArchiveStore((state) => state.finishCinematic)
 
-  const [actIndex, setActIndex] = useState(0)
-  const [progressPct, setProgressPct] = useState(0)
+  const [elapsedSec, setElapsedSec] = useState(0)
   const lastSpokenActRef = useRef(-1)
+  const anomalySoundPlayedRef = useRef(false)
 
-  // Synchronisation de l'acte courant, de la voix-off FR et de la barre de progression (5 Hz, hors useFrame)
+  // Synchronisation fluide du Prologue 6 s + 4 Actes + voix-off FR (hors useFrame)
   useEffect(() => {
     if (!isCinematicPlaying) {
       lastSpokenActRef.current = -1
+      anomalySoundPlayedRef.current = false
       return undefined
     }
 
     const syncTimeline = () => {
       const elapsed = Math.max(0, (performance.now() - cinematicStartedAt) / 1000)
-      const pct = Math.min(100, (elapsed / CINEMATIC_TOTAL_DURATION) * 100)
-      const act = getActForElapsed(elapsed)
+      setElapsedSec(elapsed)
 
-      setActIndex(act.index)
-      setProgressPct(pct)
+      if (elapsed >= 3.4 && !anomalySoundPlayedRef.current) {
+        anomalySoundPlayedRef.current = true
+        soundEngine.playActTransition()
+      }
 
-      if (lastSpokenActRef.current !== act.index) {
-        if (lastSpokenActRef.current !== -1) {
-          soundEngine.playActTransition()
+      if (elapsed >= PROLOGUE_DURATION) {
+        const act = getActForElapsed(elapsed)
+        if (lastSpokenActRef.current !== act.index) {
+          if (lastSpokenActRef.current !== -1) {
+            soundEngine.playActTransition()
+          }
+          lastSpokenActRef.current = act.index
+          narratorEngine.speak(act.voiceover, { lang: 'fr-FR' })
         }
-        lastSpokenActRef.current = act.index
-        narratorEngine.speak(act.voiceover)
       }
     }
 
     syncTimeline()
-    const interval = setInterval(syncTimeline, 200)
+    const interval = setInterval(syncTimeline, 65)
     return () => {
       clearInterval(interval)
       narratorEngine.stop()
@@ -62,8 +71,82 @@ export function IntroOverlay() {
     )
   }
 
+  // Phase Prologue 6 secondes (0 -> 6.0 s) : Terminal 2026 -> Glitch temporel -> Ouverture 2046
+  if (hasEntered && isCinematicPlaying && elapsedSec < PROLOGUE_DURATION) {
+    const typeProgress = Math.max(0, Math.min(1, (elapsedSec - 0.15) / 2.4))
+    const typedPrompt = PROLOGUE_PROMPT_TEXT.slice(
+      0,
+      Math.max(1, Math.floor(typeProgress * PROLOGUE_PROMPT_TEXT.length)),
+    )
+    const showAnalysis = elapsedSec >= 2.65
+    const showAnomaly = elapsedSec >= 3.4
+    const isGlitching = elapsedSec >= 3.4 && elapsedSec < 5.35
+    const isDissolving = elapsedSec >= 5.25
+    const prologuePct = Math.min(100, (elapsedSec / PROLOGUE_DURATION) * 100)
+
+    return (
+      <div
+        className={`prologue-overlay ${isGlitching ? 'prologue-overlay--glitch' : ''} ${
+          isDissolving ? 'prologue-overlay--dissolving' : ''
+        }`}
+        role="status"
+        aria-live="polite"
+      >
+        <div className="prologue-topbar">
+          <div className="cinematic-top-meta">
+            <span className="cinematic-act-code">PROLOGUE · 2026 → 2046</span>
+            <span className="cinematic-act-sep" aria-hidden="true">
+              //
+            </span>
+            <span className="cinematic-act-title">TERMINAL ARCHIVISTIQUE</span>
+          </div>
+          <button
+            type="button"
+            className="cinematic-skip-btn"
+            onClick={finishCinematic}
+            aria-label="Passer le prologue et la cinématique (touche Espace)"
+          >
+            PASSER [ESPACE]
+          </button>
+        </div>
+
+        <div className="prologue-terminal">
+          <p className="prologue-terminal__meta">
+            SESSION_2026-12-03 // ORIGINE INCONNUE · SIGNAL LOCAL
+          </p>
+
+          <p className="prologue-terminal__prompt">
+            <span>{typedPrompt}</span>
+            <span className="prologue-cursor" aria-hidden="true" />
+          </p>
+
+          {showAnalysis && (
+            <p className="prologue-terminal__analysis">{PROLOGUE_ANALYSIS_TEXT}</p>
+          )}
+
+          {showAnomaly && (
+            <div className="prologue-anomaly-box">
+              <span className="prologue-anomaly-box__title">{PROLOGUE_ANOMALY_TITLE}</span>
+              <span className="prologue-anomaly-box__sub">{PROLOGUE_ANOMALY_SUB}</span>
+            </div>
+          )}
+
+          <div className="prologue-progress-track" aria-hidden="true">
+            <div
+              className="prologue-progress-fill"
+              style={{ width: `${prologuePct.toFixed(1)}%` }}
+            />
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  // Phase Survol 4 Actes dans le musée lumineux (6.0 -> 41.0 s)
   if (hasEntered && isCinematicPlaying) {
-    const currentAct = CINEMATIC_ACTS[actIndex] || CINEMATIC_ACTS[0]
+    const currentAct = getActForElapsed(elapsedSec)
+    const progressPct = Math.min(100, (elapsedSec / CINEMATIC_TOTAL_DURATION) * 100)
+
     return (
       <div className="cinematic-letterbox" role="status" aria-live="polite">
         <div className="cinematic-letterbox__bar cinematic-letterbox__bar--top">
@@ -113,9 +196,9 @@ export function IntroOverlay() {
         </h1>
 
         <p className="intro-subtitle">
-          De retour de 2046, vos souvenirs du futur s&apos;effacent. Explorez la galerie et
-          restaurez cinq avancées décisives de l&apos;Humanité (2006–2046) avant qu&apos;elles ne
-          disparaissent.
+          Projeté de 2026 vers 2046 par un prompt inconnu, vos souvenirs du futur s&apos;effacent.
+          Explorez la galerie lumineuse et restaurez cinq avancées décisives de l&apos;Humanité
+          (2006–2046) avant qu&apos;elles ne disparaissent.
         </p>
 
         <dl className="intro-controls">
@@ -132,8 +215,8 @@ export function IntroOverlay() {
             <dd>Restaurer et consulter une archive</dd>
           </div>
           <div className="intro-controls__row">
-            <dt>I · T · C · L</dt>
-            <dd>Guide IA · Capteur IoT · Chrono-Bluff · Dédale</dd>
+            <dt>V · I · T · C · L</dt>
+            <dd>Vocal · Guide IA · Capteur IoT · Chrono-Bluff · Dédale</dd>
           </div>
         </dl>
 
@@ -146,7 +229,7 @@ export function IntroOverlay() {
           >
             ENTRER DANS L&apos;ARCHIVE
           </button>
-          <span className="intro-audio-note">CINÉMATIQUE 4 ACTES · VOIX-OFF &amp; WEB AUDIO</span>
+          <span className="intro-audio-note">PROLOGUE 2026→2046 · CINÉMATIQUE &amp; VOIX-OFF</span>
         </div>
       </div>
     </section>

@@ -77,13 +77,14 @@ const hologramFragmentShader = /* glsl */ `
     // Micro-scintillement temporel subtil
     float flicker = 0.94 + 0.06 * sin(uTime * 19.0) * hash11(floor(uTime * 18.0));
 
-    // Intensité > 1.0 sur les contours Fresnel pour déclencher le Bloom sélectif
-    vec3 baseColor = mix(uColor, uRimColor, fresnel);
+    // Corps saturé lisible sur marbre clair + contours Fresnel HDR pour Bloom sélectif
+    vec3 coreColor = uColor * 0.72;
+    vec3 baseColor = mix(coreColor, uRimColor, fresnel);
     vec3 finalColor =
-      baseColor * (0.65 + fresnel * uBloomStrength + vGlitchPulse * 0.45) * flicker;
+      baseColor * (0.82 + fresnel * uBloomStrength + vGlitchPulse * 0.38) * flicker;
 
-    float alpha = (scanlines * 0.52 + fresnel * 1.25) * (1.0 + vGlitchPulse * 0.35);
-    alpha = clamp(alpha * uOpacity * flicker, 0.0, 1.0);
+    float alpha = (0.36 + scanlines * 0.44 + fresnel * 0.85) * (1.0 + vGlitchPulse * 0.25);
+    alpha = clamp(alpha * uOpacity * flicker, 0.0, 0.96);
 
     gl_FragColor = vec4(finalColor, alpha);
   }
@@ -103,7 +104,7 @@ export const HologramMaterial = shaderMaterial(
   hologramFragmentShader,
   (material) => {
     material.transparent = true
-    material.blending = THREE.AdditiveBlending
+    material.blending = THREE.NormalBlending
     material.depthWrite = false
     material.side = THREE.DoubleSide
     material.toneMapped = false
@@ -162,7 +163,7 @@ export const ProjectionBeamMaterial = shaderMaterial(
   projectionBeamFragmentShader,
   (material) => {
     material.transparent = true
-    material.blending = THREE.AdditiveBlending
+    material.blending = THREE.NormalBlending
     material.depthWrite = false
     material.side = THREE.DoubleSide
     material.toneMapped = false

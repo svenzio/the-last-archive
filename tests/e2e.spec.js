@@ -26,18 +26,23 @@ test.describe('THE LAST ARCHIVE — Parcours critique + Défis FST, myDiL & CGI'
     const canvas = page.locator('#museum-canvas-container canvas').first()
     await expect(canvas).toBeVisible({ timeout: 15_000 })
 
-    // 2. Écran d'accueil -> Cinématique 4 Actes (35 s, letterbox 2.39:1) -> Espace pour passer
+    // 2. Écran d'accueil -> Prologue Terminal 2026→2046 (6 s) -> Glitch Anomalie -> Espace pour passer
     await expect(page.locator('#intro-title')).toHaveText('THE LAST ARCHIVE')
     await page.locator('.intro-enter-btn').click()
 
-    await expect(page.locator('.cinematic-act-code')).toHaveText('ACTE I / IV')
-    await expect(page.locator('.cinematic-act-title')).toHaveText('LA FAILLE')
-    const cinematicSubtitle = page.locator('.cinematic-bar__subtitle')
-    await expect(cinematicSubtitle).toContainText('ANOMALIE TEMPORELLE : 2046 → 2026')
-    await page.waitForTimeout(700)
-    await page.screenshot({ path: 'tests/screenshots/cinematic-4acts.png' })
+    await expect(page.locator('.prologue-overlay')).toBeVisible()
+    await expect(page.locator('.cinematic-act-code')).toHaveText('PROLOGUE · 2026 → 2046')
+    await expect(page.locator('.prologue-terminal__prompt')).toContainText('PROMPT_2026', {
+      timeout: 3_000,
+    })
+    await expect(page.locator('.prologue-anomaly-box')).toContainText(
+      'ANOMALIE DÉTECTÉE — PROJECTION +20 ANS : 2046',
+      { timeout: 5_000 },
+    )
+    await page.screenshot({ path: 'tests/screenshots/prologue-2026.png' })
 
     await page.keyboard.press('Space')
+    await expect(page.locator('.prologue-overlay')).toHaveCount(0)
     await expect(page.locator('.cinematic-act-code')).toHaveCount(0)
 
     // 3. Vérification du correctif caméra + vue corps 3D Full-Body FPS en baissant les yeux
@@ -72,6 +77,13 @@ test.describe('THE LAST ARCHIVE — Parcours critique + Défis FST, myDiL & CGI'
         timeout: 5_000,
       })
       .toBeGreaterThan(7.5)
+
+    // Avance légèrement dans la galerie lumineuse pour capturer les mains FPS, cartels 3D & anneaux verrière
+    await page.keyboard.down('KeyW')
+    await page.waitForTimeout(550)
+    await page.keyboard.up('KeyW')
+    await page.waitForTimeout(250)
+    await page.screenshot({ path: 'tests/screenshots/luminous-museum-fps.png' })
 
     // 4. DÉFI CGI — CHRONO-BLUFF 2046 (touche C) : manche complète de 3 cartes + Roue du Destin
     await page.keyboard.press('KeyC')
@@ -210,6 +222,9 @@ test.describe('THE LAST ARCHIVE — Parcours critique + Défis FST, myDiL & CGI'
       await expect(archiveDialog).toBeVisible({ timeout: 600 })
     }).toPass({ timeout: 15_000 })
     await expect(archiveDialog.locator('.archive-sheet__title')).toHaveText('CRISPR-Cas9')
+    await expect(archiveDialog.locator('.archive-sheet__body')).toContainText("L'INVENTION")
+    await expect(archiveDialog.locator('.archive-sheet__body')).toContainText("L'IMPACT HUMAIN")
+    await expect(archiveDialog.locator('.archive-timeline__item')).toHaveCount(3)
 
     // Vérifie le lecteur holographique 60 FPS intégré (canvas 16:9, Play/Pause, scrub 18s, Voix-Off)
     const holoPlayer = archiveDialog.locator('.holo-player')
@@ -234,7 +249,7 @@ test.describe('THE LAST ARCHIVE — Parcours critique + Défis FST, myDiL & CGI'
     await archiveDialog.locator('.archive-close-btn').click()
     await expect(memoryLabel).toHaveText('STABILITÉ MÉMORIELLE : 36 %')
 
-    // Vérification visuelle secondaire : IA Frugale & Open-Source (< 15 Ko · 0 W Cloud)
+    // Vérification visuelle secondaire + enchaînement "ARCHIVE SUIVANTE ->"
     await page.evaluate(async () => {
       const { EXHIBITS } = await import('/src/data/exhibitData.js')
       window.__ARCHIVE_STORE__.getState().selectExhibit(EXHIBITS[2])
@@ -243,6 +258,12 @@ test.describe('THE LAST ARCHIVE — Parcours critique + Défis FST, myDiL & CGI'
     await expect(archiveDialog.locator('.archive-sheet__title')).toHaveText('IA Frugale & Open-Source')
     await page.waitForTimeout(250)
     await page.screenshot({ path: 'tests/screenshots/holo-player-frugal-ai.png' })
+
+    await archiveDialog.locator('.archive-next-btn').click()
+    await expect(archiveDialog.locator('.archive-sheet__title')).toHaveText(
+      'Fusion Compacte & Stockage Solide',
+    )
+    await expect(archiveDialog.locator('.archive-timeline__item')).toHaveCount(3)
     await archiveDialog.locator('.archive-close-btn').click()
 
     await page.evaluate(async () => {

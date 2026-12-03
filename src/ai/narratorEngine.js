@@ -1,5 +1,6 @@
 // Moteur de Voix-Off multilingue natif (Web Speech API — 0 € strict, 100 % navigateur)
-// Support FR (fr-FR), EN (en-US), AR (ar-SA) + dégradation gracieuse sous Chromium headless
+// Sélection prioritaire de voix neuronales naturelles (Denise / Henri / Google / Amelie / Thomas)
+// + découpage naturel par phrases avec micro-pauses + dégradation gracieuse sous Chromium headless
 
 const LANG_MAP = {
   fr: 'fr-FR',
@@ -9,6 +10,34 @@ const LANG_MAP = {
   ar: 'ar-SA',
   'ar-sa': 'ar-SA',
 }
+
+// Classement explicite de qualité vocale (évite les vieilles voix SAPI robotiques Hortense/Paul)
+const PREFERRED_VOICE_PATTERNS = {
+  fr: [
+    /microsoft\s+denise\s+online\s*\(natural\)/i,
+    /microsoft\s+henri\s+online\s*\(natural\)/i,
+    /denise.*natural|natural.*denise/i,
+    /henri.*natural|natural.*henri/i,
+    /google\s+fran[cç]ais/i,
+    /\bam[eé]lie\b/i,
+    /\bthomas\b/i,
+    /natural|neural|online/i,
+  ],
+  en: [
+    /microsoft\s+(aria|jenny|guy)\s+online\s*\(natural\)/i,
+    /google\s+us\s+english|google\s+uk\s+english/i,
+    /\bsamantha\b|\bdaniel\b/i,
+    /natural|neural|online/i,
+  ],
+  ar: [
+    /microsoft\s+(zariyah|hamed|salma)\s+online\s*\(natural\)/i,
+    /google\s+.*arab/i,
+    /natural|neural|online/i,
+  ],
+}
+
+const LEGACY_ROBOTIC_PATTERN = /\b(hortense|paul|julie|david|zira|hedda)\b/i
+const SENTENCE_PAUSE_MS = 165
 
 export function resolveSpeechLang(lang = 'fr-FR') {
   const key = String(lang || 'fr-FR').toLowerCase()
@@ -23,15 +52,41 @@ export function isSpeechSynthesisSupported() {
   )
 }
 
+function splitSentences(rawText) {
+  const cleaned = String(rawText || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (!cleaned) return []
+  const chunks = cleaned
+    .split(/(?<=[.!?…])\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+  return chunks.length > 0 ? chunks : [cleaned]
+}
+
 class NarratorEngine {
   constructor() {
     this.muted = false
     this.voiceCache = {}
     this.activeOnEnd = null
+    this.sequenceId = 0
+    this.pauseTimer = null
+    this._bindVoicesChanged()
   }
 
   _isSupported() {
     return isSpeechSynthesisSupported()
+  }
+
+  _bindVoicesChanged() {
+    if (!this._isSupported()) return
+    try {
+      window.speechSynthesis.addEventListener?.('voiceschanged', () => {
+        this.voiceCache = {}
+      })
+    } catch {
+      // Ignore si addEventListener n'est pas disponible sur speechSynthesis
+    }
   }
 
   _pickVoiceForLang(bcp47) {
@@ -45,17 +100,30 @@ class NarratorEngine {
       const matching = voices.filter((v) => exactMatcher.test(v.lang))
       if (matching.length === 0) return null
 
-      const preferred =
-        matching.find((v) =>
-          /natural|neural|denise|henri|thomas|amelie|aria|guy|zariyah|hamed|google/i.test(v.name),
-        ) ||
-        matching.find((v) => v.localService) ||
-        matching[0]
+      const patterns = PREFERRED_VOICE_PATTERNS[prefix] || [/natural|neural|online/i]
+      for (const pattern of patterns) {
+        const hit = matching.find((v) => pattern.test(v.name))
+        if (hit) {
+          this.voiceCache[prefix] = hit
+          return hit
+        }
+      }
 
-      this.voiceCache[prefix] = preferred
-      return preferred
+      // Écarte les anciennes voix Windows robotiques (Hortense / Paul) si une autre voix existe
+      const modernFallback =
+        matching.find((v) => !LEGACY_ROBOTIC_PATTERN.test(v.name)) || matching[0]
+
+      this.voiceCache[prefix] = modernFallback
+      return modernFallback
     } catch {
       return null
+    }
+  }
+
+  _clearPauseTimer() {
+    if (this.pauseTimer !== null) {
+      window.clearTimeout(this.pauseTimer)
+      this.pauseTimer = null
     }
   }
 
@@ -64,39 +132,86 @@ class NarratorEngine {
       options.onEnd?.()
       return false
     }
+
+    const sentences = splitSentences(text)
+    if (sentences.length === 0) {
+      options.onEnd?.()
+      return false
+    }
+
     try {
+      this._clearPauseTimer()
       this._notifyAndClearOnEnd()
       window.speechSynthesis.cancel()
 
-      const bcp47 = resolveSpeechLang(options.lang || 'fr-FR')
-      const utterance = new window.SpeechSynthesisUtterance(text)
-      utterance.lang = bcp47
-      utterance.rate = options.rate ?? 0.96
-      utterance.pitch = options.pitch ?? 0.98
-      utterance.volume = options.volume ?? 0.92
+      const seqId = this.sequenceId + 1
+      this.sequenceId = seqId
 
+      const bcp47 = resolveSpeechLang(options.lang || 'fr-FR')
+      const rate = options.rate ?? 1.02
+      const pitch = options.pitch ?? 1.0
+      const volume = options.volume ?? 0.94
       const voice = this._pickVoiceForLang(bcp47)
-      if (voice) {
-        utterance.voice = voice
+
+      const finish = () => {
+        if (this.sequenceId !== seqId) return
+        this._clearPauseTimer()
+        if (this.activeOnEnd === finish) {
+          this.activeOnEnd = null
+          options.onEnd?.()
+        }
       }
 
       if (typeof options.onEnd === 'function') {
-        const done = () => {
-          if (this.activeOnEnd === done) {
-            this.activeOnEnd = null
-            options.onEnd()
+        this.activeOnEnd = finish
+      }
+
+      let startedNotified = false
+
+      const speakAt = (idx) => {
+        if (this.sequenceId !== seqId || this.muted) return
+        if (idx >= sentences.length) {
+          finish()
+          return
+        }
+
+        const utterance = new window.SpeechSynthesisUtterance(sentences[idx])
+        utterance.lang = bcp47
+        utterance.rate = rate
+        utterance.pitch = pitch
+        utterance.volume = volume
+        if (voice) {
+          utterance.voice = voice
+        }
+
+        utterance.onstart = () => {
+          if (this.sequenceId !== seqId) return
+          if (!startedNotified) {
+            startedNotified = true
+            options.onStart?.()
           }
         }
-        this.activeOnEnd = done
-        utterance.onend = done
-        utterance.onerror = done
+
+        utterance.onend = () => {
+          if (this.sequenceId !== seqId) return
+          if (idx + 1 < sentences.length) {
+            this.pauseTimer = window.setTimeout(() => {
+              this.pauseTimer = null
+              speakAt(idx + 1)
+            }, SENTENCE_PAUSE_MS)
+          } else {
+            finish()
+          }
+        }
+
+        utterance.onerror = () => {
+          finish()
+        }
+
+        window.speechSynthesis.speak(utterance)
       }
 
-      if (typeof options.onStart === 'function') {
-        utterance.onstart = () => options.onStart()
-      }
-
-      window.speechSynthesis.speak(utterance)
+      speakAt(0)
       return true
     } catch {
       this._notifyAndClearOnEnd()
@@ -113,6 +228,8 @@ class NarratorEngine {
   }
 
   stop() {
+    this.sequenceId += 1
+    this._clearPauseTimer()
     this._notifyAndClearOnEnd()
     if (!this._isSupported()) return
     try {

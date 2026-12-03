@@ -42,7 +42,7 @@ export default function App() {
           </Suspense>
 
           <EffectComposer multisampling={4}>
-            <Bloom mipmapBlur luminanceThreshold={1} intensity={0.75} />
+            <Bloom mipmapBlur luminanceThreshold={1.28} intensity={0.46} />
           </EffectComposer>
         </Canvas>
       </div>

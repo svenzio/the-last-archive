@@ -1,49 +1,78 @@
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
-import { MeshReflectorMaterial, Sparkles, Stars } from '@react-three/drei'
+import { MeshReflectorMaterial } from '@react-three/drei'
 import { CuboidCollider, RigidBody } from '@react-three/rapier'
 import { useArchiveStore } from '../../store/useArchiveStore'
 import { EXHIBITS } from '../../data/exhibitData'
 import '../../shaders/HologramMaterial'
 
-// Géométries partagées des 5 socles et anneaux (instanciés = -28 draw calls GPU)
+// Géométries partagées (socles, anneaux unifiés & poussières lumineuses instanciés)
 const PLINTH_PROFILE = [
   new THREE.Vector2(0.0, 0.0),
-  new THREE.Vector2(1.56, 0.0),
-  new THREE.Vector2(1.42, 0.22),
-  new THREE.Vector2(1.12, 0.25),
-  new THREE.Vector2(0.94, 1.1),
-  new THREE.Vector2(0.42, 1.1),
-  new THREE.Vector2(0.0, 1.1),
+  new THREE.Vector2(1.58, 0.0),
+  new THREE.Vector2(1.44, 0.22),
+  new THREE.Vector2(1.14, 0.25),
+  new THREE.Vector2(0.96, 1.12),
+  new THREE.Vector2(0.42, 1.12),
+  new THREE.Vector2(0.0, 1.12),
 ]
 const SHARED_PLINTH_GEO = new THREE.LatheGeometry(PLINTH_PROFILE, 32)
-const SHARED_TOP_RING_GEO = new THREE.TorusGeometry(0.91, 0.032, 12, 44)
-const SHARED_BOTTOM_RING_GEO = new THREE.TorusGeometry(1.38, 0.02, 10, 44)
-const _tmpRingColor = new THREE.Color()
+// Un seul TorusGeometry unitaire pour : 5 anneaux supérieurs + 5 anneaux inférieurs +
+// 5 anneaux orbitaux d'hologrammes + 5 halos de socle + 3 grands anneaux suspendus sous verrière
+const SHARED_UNIT_RING_GEO = new THREE.TorusGeometry(1, 0.024, 12, 56)
+const TOTAL_RINGS = EXHIBITS.length * 4 + 3 // 23 anneaux dans 1 seul InstancedMesh
+
+// Poussières lumineuses flottantes (or & cyan) sous la verrière dans 1 seul InstancedMesh
+const DUST_COUNT = 88
+const SHARED_DUST_GEO = new THREE.OctahedronGeometry(0.032, 0)
+const DUST_SEEDS = Array.from({ length: DUST_COUNT }, (_, i) => {
+  const angle = (i / DUST_COUNT) * Math.PI * 2 * 3.7
+  const radius = 0.8 + ((i * 37) % 100) * 0.082
+  return {
+    baseX: Math.cos(angle) * radius,
+    baseZ: Math.sin(angle) * radius,
+    baseY: 0.45 + ((i * 53) % 100) * 0.052,
+    speedY: 0.14 + (i % 5) * 0.038,
+    swayAmp: 0.14 + (i % 4) * 0.05,
+    swayFreq: 0.45 + (i % 6) * 0.12,
+    phase: i * 0.71,
+    scale: 0.7 + (i % 4) * 0.32,
+    isGold: i % 2 === 0,
+  }
+})
+
+// Objets réutilisés hors boucle useFrame (zéro allocation mémoire par frame)
+const _animDummy = new THREE.Object3D()
+const _tmpColor = new THREE.Color()
 
 const ROOM_SIZE = 20
-const ROOM_HEIGHT = 6
+const ROOM_HEIGHT = 6.2
 const HALF_SIZE = ROOM_SIZE / 2
 const WALL_THICKNESS = 0.5
-const SKYLIGHT_SIZE = 10
+const SKYLIGHT_SIZE = 10.6
 const CEILING_MARGIN = (ROOM_SIZE - SKYLIGHT_SIZE) / 2
 
-// Dimensions du portail Nord et du Sanctuaire de Synthèse (~6m x 6m)
+// Dimensions du portail Nord et du Sanctuaire de Synthèse (6m x 6m)
 const PORTAL_WIDTH = 3.6
 const PORTAL_HEIGHT = 4.0
 const PORTAL_HALF_W = PORTAL_WIDTH / 2
-const NORTH_SIDE_WIDTH = (ROOM_SIZE - PORTAL_WIDTH) / 2 // 8.2m
+const NORTH_SIDE_WIDTH = (ROOM_SIZE - PORTAL_WIDTH) / 2
 const SANCTUARY_SIZE = 6
-const SANCTUARY_HEIGHT = 5
-const SANCTUARY_CENTER_Z = -HALF_SIZE - SANCTUARY_SIZE / 2 // -13
-const CONDUIT_W = 0.065
+const SANCTUARY_HEIGHT = 5.2
+const SANCTUARY_CENTER_Z = -HALF_SIZE - SANCTUARY_SIZE / 2
+const CONDUIT_W = 0.072
 const CONDUIT_H = 0.012
 const CONDUIT_Y = 0.012
-const CONDUIT_IDLE_COLOR = new THREE.Color('#162436')
-const CONDUIT_ACTIVE_COLOR = new THREE.Color(0.55, 2.15, 1.75) // HDR vert-menthe/cyan -> Bloom
+const CONDUIT_IDLE_COLOR = new THREE.Color('#a48d67') // Laiton brossé discret au repos
+const CONDUIT_ACTIVE_COLOR = new THREE.Color(0.22, 1.68, 1.48) // Cyan-menthe HDR -> Bloom
 
-// Helper géométrique pour construire un segment horizontal au sol entre (x1, z1) et (x2, z2)
+const CEILING_RING_CONFIGS = [
+  { y: 5.56, r: 4.15, speedY: 0.14, tiltX: 0.055, tiltZ: 0.035, color: new THREE.Color(1.42, 1.18, 0.72) },
+  { y: 5.24, r: 3.12, speedY: -0.21, tiltX: -0.075, tiltZ: 0.045, color: new THREE.Color(0.32, 1.48, 1.75) },
+  { y: 4.94, r: 2.15, speedY: 0.28, tiltX: 0.09, tiltZ: -0.055, color: new THREE.Color(1.45, 1.22, 0.78) },
+]
+
 function makeConduitSegment(exhibitId, x1, z1, x2, z2) {
   const dx = x2 - x1
   const dz = z2 - z1
@@ -64,23 +93,23 @@ function createLockedDoorLabelTexture() {
   const ctx = canvas.getContext('2d')
   if (!ctx) return null
 
-  ctx.fillStyle = 'rgba(8, 12, 20, 0.88)'
+  ctx.fillStyle = 'rgba(13, 20, 32, 0.92)'
   ctx.fillRect(0, 0, 512, 128)
 
-  ctx.strokeStyle = 'rgba(230, 162, 69, 0.72)'
+  ctx.strokeStyle = 'rgba(218, 168, 86, 0.85)'
   ctx.lineWidth = 2
   ctx.strokeRect(4, 4, 504, 120)
 
-  ctx.fillStyle = '#e6a245'
+  ctx.fillStyle = '#daa856'
   ctx.fillRect(4, 4, 504, 5)
 
-  ctx.font = '500 18px "IBM Plex Mono", Consolas, monospace'
-  ctx.fillStyle = '#e6a245'
+  ctx.font = '600 18px "IBM Plex Mono", Consolas, monospace'
+  ctx.fillStyle = '#f0c574'
   ctx.textAlign = 'center'
   ctx.fillText('SANCTUAIRE DE SYNTHÈSE', 256, 48)
 
   ctx.font = '600 18px "IBM Plex Mono", Consolas, monospace'
-  ctx.fillStyle = '#ede7dc'
+  ctx.fillStyle = '#f5f1e8'
   ctx.fillText('ACCÈS VERROUILLÉ — 5 ARCHIVES REQUISES', 256, 86)
 
   const texture = new THREE.CanvasTexture(canvas)
@@ -98,10 +127,9 @@ export function MuseumRoom() {
   const ceilingSlabsRef = useRef(null)
   const conduitsRef = useRef(null)
   const plinthsRef = useRef(null)
-  const topRingsRef = useRef(null)
-  const bottomRingsRef = useRef(null)
+  const ringsRef = useRef(null)
+  const dustRef = useRef(null)
 
-  // Refs d'animation fluide du portail énergétique et du monolithe (zéro setState dans useFrame)
   const portalGroupRef = useRef(null)
   const leftDoorRef = useRef(null)
   const rightDoorRef = useRef(null)
@@ -116,27 +144,27 @@ export function MuseumRoom() {
   const openEpilogue = useArchiveStore((state) => state.openEpilogue)
   const setHoveredExhibit = useArchiveStore((state) => state.setHoveredExhibit)
 
-  // 5 conduits lumineux orthogonaux au sol reliant chaque socle au Portail Nord (1 seul InstancedMesh)
   const conduitSegments = useMemo(
     () => [
-      // Archive 1 (Centrale [0, 0]) -> Portail Nord (x = 0)
-      makeConduitSegment('ARC-2012-001', 0, -1.56, 0, -9.95),
-      // Archive 2 (Nord-Ouest [-5.5, -5.5]) -> Portail Nord (x = -0.75)
-      makeConduitSegment('ARC-2020-002', -3.94, -5.5, -0.75, -5.5),
+      makeConduitSegment('ARC-2012-001', 0, -1.58, 0, -9.95),
+      makeConduitSegment('ARC-2020-002', -3.92, -5.5, -0.75, -5.5),
       makeConduitSegment('ARC-2020-002', -0.75, -5.5, -0.75, -9.95),
-      // Archive 3 (Nord-Est [5.5, -5.5]) -> Portail Nord (x = +0.75)
-      makeConduitSegment('ARC-2026-003', 3.94, -5.5, 0.75, -5.5),
+      makeConduitSegment('ARC-2026-003', 3.92, -5.5, 0.75, -5.5),
       makeConduitSegment('ARC-2026-003', 0.75, -5.5, 0.75, -9.95),
-      // Archive 4 (Sud-Ouest [-5.5, 5.5]) -> contourne le socle central vers Portail Nord (x = -1.4)
-      makeConduitSegment('ARC-2035-004', -3.94, 5.5, -2.3, 5.5),
+      makeConduitSegment('ARC-2035-004', -3.92, 5.5, -2.3, 5.5),
       makeConduitSegment('ARC-2035-004', -2.3, 5.5, -2.3, -8.4),
       makeConduitSegment('ARC-2035-004', -2.3, -8.4, -1.4, -8.4),
       makeConduitSegment('ARC-2035-004', -1.4, -8.4, -1.4, -9.95),
-      // Archive 5 (Sud-Est [5.5, 5.5]) -> contourne le socle central vers Portail Nord (x = +1.4)
-      makeConduitSegment('ARC-2044-005', 3.94, 5.5, 2.3, 5.5),
+      makeConduitSegment('ARC-2044-005', 3.92, 5.5, 2.3, 5.5),
       makeConduitSegment('ARC-2044-005', 2.3, 5.5, 2.3, -8.4),
       makeConduitSegment('ARC-2044-005', 2.3, -8.4, 1.4, -8.4),
       makeConduitSegment('ARC-2044-005', 1.4, -8.4, 1.4, -9.95),
+      // Linteau lumineux du portail Nord intégré dans le même InstancedMesh (-2 draw calls)
+      {
+        exhibitId: '__PORTAL_LINTEL__',
+        pos: [0, PORTAL_HEIGHT + 0.02, -HALF_SIZE + 0.39],
+        scale: [PORTAL_WIDTH + 0.14, 0.07, 0.07],
+      },
     ],
     [],
   )
@@ -154,14 +182,11 @@ export function MuseumRoom() {
     [monolithHoverData],
   )
 
-  // Tous les murs de la galerie + alcôve du Sanctuaire en 1 seul InstancedMesh
   const wallTransforms = useMemo(
     () => [
-      // Murs Sud, Ouest, Est de la galerie principale
       { pos: [0, ROOM_HEIGHT / 2, HALF_SIZE], rotY: Math.PI, scale: [ROOM_SIZE, ROOM_HEIGHT, 1] },
       { pos: [-HALF_SIZE, ROOM_HEIGHT / 2, 0], rotY: Math.PI / 2, scale: [ROOM_SIZE, ROOM_HEIGHT, 1] },
       { pos: [HALF_SIZE, ROOM_HEIGHT / 2, 0], rotY: -Math.PI / 2, scale: [ROOM_SIZE, ROOM_HEIGHT, 1] },
-      // Mur Nord découpé autour du portail central (3.6m x 4.0m)
       {
         pos: [-(PORTAL_HALF_W + NORTH_SIDE_WIDTH / 2), ROOM_HEIGHT / 2, -HALF_SIZE],
         rotY: 0,
@@ -177,7 +202,6 @@ export function MuseumRoom() {
         rotY: 0,
         scale: [PORTAL_WIDTH, ROOM_HEIGHT - PORTAL_HEIGHT, 1],
       },
-      // Murs de l'alcôve finale ("Le Sanctuaire de Synthèse", 6m x 6m x 5m)
       {
         pos: [0, SANCTUARY_HEIGHT / 2, -HALF_SIZE - SANCTUARY_SIZE],
         rotY: 0,
@@ -193,7 +217,6 @@ export function MuseumRoom() {
         rotY: -Math.PI / 2,
         scale: [SANCTUARY_SIZE, SANCTUARY_HEIGHT, 1],
       },
-      // Retours intérieurs du mur Sud du Sanctuaire (côté intérieur du portail)
       {
         pos: [-2.4, SANCTUARY_HEIGHT / 2, -HALF_SIZE - 0.04],
         rotY: Math.PI,
@@ -213,7 +236,6 @@ export function MuseumRoom() {
     [],
   )
 
-  // Plafonds périphériques + plafond du Sanctuaire en 1 seul InstancedMesh
   const ceilingSlabTransforms = useMemo(
     () => [
       {
@@ -232,7 +254,6 @@ export function MuseumRoom() {
         pos: [SKYLIGHT_SIZE / 2 + CEILING_MARGIN / 2, ROOM_HEIGHT, 0],
         scale: [CEILING_MARGIN, SKYLIGHT_SIZE, 1],
       },
-      // Plafond du Sanctuaire de Synthèse
       {
         pos: [0, SANCTUARY_HEIGHT, SANCTUARY_CENTER_Z],
         scale: [SANCTUARY_SIZE, SANCTUARY_SIZE, 1],
@@ -241,55 +262,53 @@ export function MuseumRoom() {
     [],
   )
 
-  // Pilastres de la galerie + encadrement architectural du portail Nord en 1 seul InstancedMesh
   const pillarTransforms = useMemo(() => {
     const offsets = [-6, 0, 6]
     const list = []
     offsets.forEach((o) => {
-      // Laisse le centre du mur Nord (o === 0) dégagé pour le portail
       if (o !== 0) {
-        list.push({ pos: [o, ROOM_HEIGHT / 2, -HALF_SIZE + 0.18], rotY: 0, scale: [0.45, ROOM_HEIGHT, 0.36] })
+        list.push({ pos: [o, ROOM_HEIGHT / 2, -HALF_SIZE + 0.18], rotY: 0, scale: [0.48, ROOM_HEIGHT, 0.36] })
       }
-      list.push({ pos: [o, ROOM_HEIGHT / 2, HALF_SIZE - 0.18], rotY: 0, scale: [0.45, ROOM_HEIGHT, 0.36] })
-      list.push({ pos: [-HALF_SIZE + 0.18, ROOM_HEIGHT / 2, o], rotY: Math.PI / 2, scale: [0.45, ROOM_HEIGHT, 0.36] })
-      list.push({ pos: [HALF_SIZE - 0.18, ROOM_HEIGHT / 2, o], rotY: Math.PI / 2, scale: [0.45, ROOM_HEIGHT, 0.36] })
+      list.push({ pos: [o, ROOM_HEIGHT / 2, HALF_SIZE - 0.18], rotY: 0, scale: [0.48, ROOM_HEIGHT, 0.36] })
+      list.push({ pos: [-HALF_SIZE + 0.18, ROOM_HEIGHT / 2, o], rotY: Math.PI / 2, scale: [0.48, ROOM_HEIGHT, 0.36] })
+      list.push({ pos: [HALF_SIZE - 0.18, ROOM_HEIGHT / 2, o], rotY: Math.PI / 2, scale: [0.48, ROOM_HEIGHT, 0.36] })
     })
 
-    // Encadrement massif du portail Nord (montants gauche/droite + linteau supérieur)
-    list.push({ pos: [-PORTAL_HALF_W - 0.18, PORTAL_HEIGHT / 2, -HALF_SIZE + 0.08], rotY: 0, scale: [0.36, PORTAL_HEIGHT, 0.56] })
-    list.push({ pos: [PORTAL_HALF_W + 0.18, PORTAL_HEIGHT / 2, -HALF_SIZE + 0.08], rotY: 0, scale: [0.36, PORTAL_HEIGHT, 0.56] })
-    list.push({ pos: [0, PORTAL_HEIGHT + 0.18, -HALF_SIZE + 0.08], rotY: 0, scale: [PORTAL_WIDTH + 0.72, 0.36, 0.56] })
+    // Encadrement architectural monumental du portail Nord
+    list.push({ pos: [-PORTAL_HALF_W - 0.2, PORTAL_HEIGHT / 2, -HALF_SIZE + 0.1], rotY: 0, scale: [0.4, PORTAL_HEIGHT, 0.56] })
+    list.push({ pos: [PORTAL_HALF_W + 0.2, PORTAL_HEIGHT / 2, -HALF_SIZE + 0.1], rotY: 0, scale: [0.4, PORTAL_HEIGHT, 0.56] })
+    list.push({ pos: [0, PORTAL_HEIGHT + 0.2, -HALF_SIZE + 0.1], rotY: 0, scale: [PORTAL_WIDTH + 0.8, 0.4, 0.56] })
 
-    // Deux colonnes architecturales au fond du Sanctuaire encadrant le monolithe
-    list.push({ pos: [-2.65, SANCTUARY_HEIGHT / 2, -HALF_SIZE - SANCTUARY_SIZE + 0.25], rotY: 0, scale: [0.34, SANCTUARY_HEIGHT, 0.34] })
-    list.push({ pos: [2.65, SANCTUARY_HEIGHT / 2, -HALF_SIZE - SANCTUARY_SIZE + 0.25], rotY: 0, scale: [0.34, SANCTUARY_HEIGHT, 0.34] })
+    // Colonnes du Sanctuaire encadrant le monolithe
+    list.push({ pos: [-2.65, SANCTUARY_HEIGHT / 2, -HALF_SIZE - SANCTUARY_SIZE + 0.25], rotY: 0, scale: [0.36, SANCTUARY_HEIGHT, 0.36] })
+    list.push({ pos: [2.65, SANCTUARY_HEIGHT / 2, -HALF_SIZE - SANCTUARY_SIZE + 0.25], rotY: 0, scale: [0.36, SANCTUARY_HEIGHT, 0.36] })
 
     return list
   }, [])
 
   const ceilingStripPositions = useMemo(
     () => [
-      [-7.2, ROOM_HEIGHT - 0.04, 0],
-      [7.2, ROOM_HEIGHT - 0.04, 0],
+      [-7.4, ROOM_HEIGHT - 0.04, 0],
+      [7.4, ROOM_HEIGHT - 0.04, 0],
     ],
     [],
   )
 
-  // Cadre périphérique et meneaux croisés de la verrière centrale (InstancedMesh, 1 draw call)
+  // Cadre laiton brossé et meneaux croisés de la verrière centrale (InstancedMesh, 1 draw call)
   const skylightBeamTransforms = useMemo(() => {
     const halfSky = SKYLIGHT_SIZE / 2
     const y = ROOM_HEIGHT - 0.06
     return [
-      { pos: [0, y, -halfSky], scale: [SKYLIGHT_SIZE + 0.24, 0.2, 0.24] },
-      { pos: [0, y, halfSky], scale: [SKYLIGHT_SIZE + 0.24, 0.2, 0.24] },
-      { pos: [-halfSky, y, 0], scale: [0.24, 0.2, SKYLIGHT_SIZE] },
-      { pos: [halfSky, y, 0], scale: [0.24, 0.2, SKYLIGHT_SIZE] },
-      { pos: [0, y + 0.02, -1.66], scale: [SKYLIGHT_SIZE, 0.1, 0.1] },
-      { pos: [0, y + 0.02, 1.66], scale: [SKYLIGHT_SIZE, 0.1, 0.1] },
-      { pos: [-1.66, y + 0.02, 0], scale: [0.1, 0.1, SKYLIGHT_SIZE] },
-      { pos: [1.66, y + 0.02, 0], scale: [0.1, 0.1, SKYLIGHT_SIZE] },
-      // Boîtier physique du capteur IoT CHRONO-PULSE 2046 fixé sous la verrière (0 draw call en plus)
-      { pos: [0, y - 0.08, 0], scale: [0.42, 0.14, 0.42] },
+      { pos: [0, y, -halfSky], scale: [SKYLIGHT_SIZE + 0.28, 0.22, 0.26] },
+      { pos: [0, y, halfSky], scale: [SKYLIGHT_SIZE + 0.28, 0.22, 0.26] },
+      { pos: [-halfSky, y, 0], scale: [0.26, 0.22, SKYLIGHT_SIZE] },
+      { pos: [halfSky, y, 0], scale: [0.26, 0.22, SKYLIGHT_SIZE] },
+      { pos: [0, y + 0.02, -1.78], scale: [SKYLIGHT_SIZE, 0.11, 0.11] },
+      { pos: [0, y + 0.02, 1.78], scale: [SKYLIGHT_SIZE, 0.11, 0.11] },
+      { pos: [-1.78, y + 0.02, 0], scale: [0.11, 0.11, SKYLIGHT_SIZE] },
+      { pos: [1.78, y + 0.02, 0], scale: [0.11, 0.11, SKYLIGHT_SIZE] },
+      // Boîtier physique du capteur IoT CHRONO-PULSE 2046 suspendu sous la verrière
+      { pos: [0, y - 0.08, 0], scale: [0.44, 0.14, 0.44] },
     ]
   }, [])
 
@@ -362,8 +381,8 @@ export function MuseumRoom() {
       conduitsRef.current.instanceMatrix.needsUpdate = true
     }
 
-    // Matrices des 5 socles et de leurs 2 anneaux lumineux (3 InstancedMesh au lieu de 15 meshes)
-    if (plinthsRef.current && topRingsRef.current && bottomRingsRef.current) {
+    // Matrices des 5 socles en marbre clair et des 10 anneaux fixes de socles
+    if (plinthsRef.current && ringsRef.current) {
       EXHIBITS.forEach((ex, index) => {
         const [exX, exY, exZ] = ex.position
         dummy.position.set(exX, exY, exZ)
@@ -372,21 +391,34 @@ export function MuseumRoom() {
         dummy.updateMatrix()
         plinthsRef.current.setMatrixAt(index, dummy.matrix)
 
-        dummy.position.set(exX, exY + 1.11, exZ)
+        // 0..4 : Anneau lumineux supérieur du socle (r = 0.93)
+        dummy.position.set(exX, exY + 1.13, exZ)
         dummy.rotation.set(Math.PI / 2, 0, 0)
-        dummy.scale.set(1, 1, 1)
+        dummy.scale.set(0.93, 0.93, 1.2)
         dummy.updateMatrix()
-        topRingsRef.current.setMatrixAt(index, dummy.matrix)
+        ringsRef.current.setMatrixAt(index, dummy.matrix)
 
+        // 5..9 : Anneau laiton/accent de base du socle (r = 1.40)
         dummy.position.set(exX, exY + 0.24, exZ)
         dummy.rotation.set(Math.PI / 2, 0, 0)
-        dummy.scale.set(1, 1, 1)
+        dummy.scale.set(1.4, 1.4, 0.9)
         dummy.updateMatrix()
-        bottomRingsRef.current.setMatrixAt(index, dummy.matrix)
+        ringsRef.current.setMatrixAt(EXHIBITS.length + index, dummy.matrix)
       })
       plinthsRef.current.instanceMatrix.needsUpdate = true
-      topRingsRef.current.instanceMatrix.needsUpdate = true
-      bottomRingsRef.current.instanceMatrix.needsUpdate = true
+      ringsRef.current.instanceMatrix.needsUpdate = true
+    }
+
+    // Couleurs dorées / cyan des poussières lumineuses flottantes
+    if (dustRef.current) {
+      const goldDust = new THREE.Color(1.55, 1.26, 0.68)
+      const cyanDust = new THREE.Color(0.35, 1.55, 1.85)
+      DUST_SEEDS.forEach((seed, index) => {
+        dustRef.current.setColorAt(index, seed.isGold ? goldDust : cyanDust)
+      })
+      if (dustRef.current.instanceColor) {
+        dustRef.current.instanceColor.needsUpdate = true
+      }
     }
   }, [
     pillarTransforms,
@@ -397,40 +429,63 @@ export function MuseumRoom() {
     conduitSegments,
   ])
 
-  // Illumine les conduits au sol et met à jour la teinte des anneaux de socles découverts
+  // Met à jour la couleur HDR des conduits et de l'ensemble des anneaux (socles + orbites + verrière)
   useEffect(() => {
     if (conduitsRef.current) {
       conduitSegments.forEach((seg, index) => {
-        const restored = discoveredIds.includes(seg.exhibitId)
-        conduitsRef.current.setColorAt(index, restored ? CONDUIT_ACTIVE_COLOR : CONDUIT_IDLE_COLOR)
+        if (seg.exhibitId === '__PORTAL_LINTEL__') {
+          _tmpColor.set(isComplete ? '#34d399' : '#d99a38').multiplyScalar(1.55)
+          conduitsRef.current.setColorAt(index, _tmpColor)
+        } else {
+          const restored = discoveredIds.includes(seg.exhibitId)
+          conduitsRef.current.setColorAt(index, restored ? CONDUIT_ACTIVE_COLOR : CONDUIT_IDLE_COLOR)
+        }
       })
       if (conduitsRef.current.instanceColor) {
         conduitsRef.current.instanceColor.needsUpdate = true
       }
     }
 
-    if (topRingsRef.current && bottomRingsRef.current) {
+    if (ringsRef.current) {
       EXHIBITS.forEach((ex, index) => {
         const discovered = discoveredIds.includes(ex.id)
-        const baseHex = discovered ? '#7ce8b8' : ex.accentColor
-        _tmpRingColor.set(baseHex).multiplyScalar(discovered ? 1.55 : 2.0)
-        topRingsRef.current.setColorAt(index, _tmpRingColor)
-        _tmpRingColor.set(baseHex).multiplyScalar(discovered ? 1.35 : 1.25)
-        bottomRingsRef.current.setColorAt(index, _tmpRingColor)
+        const baseHex = discovered ? '#34d399' : ex.accentColor
+
+        // 0..4 : anneau supérieur socle
+        _tmpColor.set(baseHex).multiplyScalar(discovered ? 1.5 : 1.75)
+        ringsRef.current.setColorAt(index, _tmpColor)
+
+        // 5..9 : anneau de base laiton doux / menthe si restauré
+        _tmpColor.set(discovered ? '#4ade80' : '#cfa866').multiplyScalar(1.15)
+        ringsRef.current.setColorAt(EXHIBITS.length + index, _tmpColor)
+
+        // 10..14 : anneau orbital incliné autour de l'hologramme
+        _tmpColor.set(ex.rimColor || baseHex).multiplyScalar(1.65)
+        ringsRef.current.setColorAt(EXHIBITS.length * 2 + index, _tmpColor)
+
+        // 15..19 : halo lumineux flottant au-dessus du socle
+        _tmpColor.set(baseHex).multiplyScalar(1.45)
+        ringsRef.current.setColorAt(EXHIBITS.length * 3 + index, _tmpColor)
       })
-      if (topRingsRef.current.instanceColor) topRingsRef.current.instanceColor.needsUpdate = true
-      if (bottomRingsRef.current.instanceColor) {
-        bottomRingsRef.current.instanceColor.needsUpdate = true
+
+      // 20..22 : 3 grands anneaux architecturaux suspendus sous la verrière
+      CEILING_RING_CONFIGS.forEach((cfg, idx) => {
+        ringsRef.current.setColorAt(EXHIBITS.length * 4 + idx, cfg.color)
+      })
+
+      if (ringsRef.current.instanceColor) {
+        ringsRef.current.instanceColor.needsUpdate = true
       }
     }
-  }, [discoveredIds, conduitSegments])
+  }, [discoveredIds, isComplete, conduitSegments])
 
+  // Palette lumineuse & architecturale : marbre clair, travertin, verre, laiton satiné
   const wallMaterial = useMemo(
     () =>
       new THREE.MeshStandardMaterial({
-        color: '#0e121b',
-        roughness: 0.88,
-        metalness: 0.22,
+        color: '#e5e9ef',
+        roughness: 0.72,
+        metalness: 0.06,
       }),
     [],
   )
@@ -438,9 +493,9 @@ export function MuseumRoom() {
   const ceilingMaterial = useMemo(
     () =>
       new THREE.MeshStandardMaterial({
-        color: '#090c14',
-        roughness: 0.92,
-        metalness: 0.16,
+        color: '#d8e0ea',
+        roughness: 0.78,
+        metalness: 0.05,
       }),
     [],
   )
@@ -448,9 +503,19 @@ export function MuseumRoom() {
   const pillarMaterial = useMemo(
     () =>
       new THREE.MeshStandardMaterial({
-        color: '#171d29',
-        roughness: 0.58,
-        metalness: 0.52,
+        color: '#d0d8e3',
+        roughness: 0.44,
+        metalness: 0.16,
+      }),
+    [],
+  )
+
+  const brassMaterial = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: '#c9a96e',
+        roughness: 0.28,
+        metalness: 0.82,
       }),
     [],
   )
@@ -458,24 +523,10 @@ export function MuseumRoom() {
   const stripMaterial = useMemo(
     () =>
       new THREE.MeshStandardMaterial({
-        color: '#b6eeff',
-        emissive: '#1cc8ff',
-        emissiveIntensity: 1.35,
+        color: '#fffbf2',
+        emissive: '#dff4ff',
+        emissiveIntensity: 1.4,
         toneMapped: false,
-      }),
-    [],
-  )
-
-  const skylightGlassMaterial = useMemo(
-    () =>
-      new THREE.MeshStandardMaterial({
-        color: '#1b3554',
-        roughness: 0.1,
-        metalness: 0.4,
-        transparent: true,
-        opacity: 0.14,
-        depthWrite: false,
-        side: THREE.DoubleSide,
       }),
     [],
   )
@@ -483,9 +534,9 @@ export function MuseumRoom() {
   const sanctuaryFloorMaterial = useMemo(
     () =>
       new THREE.MeshStandardMaterial({
-        color: '#0c111a',
-        roughness: 0.42,
-        metalness: 0.62,
+        color: '#c6d1de',
+        roughness: 0.34,
+        metalness: 0.26,
       }),
     [],
   )
@@ -493,9 +544,9 @@ export function MuseumRoom() {
   const monolithBodyMaterial = useMemo(
     () =>
       new THREE.MeshStandardMaterial({
-        color: '#0e131d',
-        roughness: 0.25,
-        metalness: 0.85,
+        color: '#1b2638',
+        roughness: 0.22,
+        metalness: 0.84,
       }),
     [],
   )
@@ -512,17 +563,17 @@ export function MuseumRoom() {
   const plinthMaterial = useMemo(
     () =>
       new THREE.MeshStandardMaterial({
-        color: '#151b26',
-        roughness: 0.48,
-        metalness: 0.72,
+        color: '#dfe5ec',
+        roughness: 0.32,
+        metalness: 0.14,
       }),
     [],
   )
 
-  const doorColor = useMemo(() => new THREE.Color('#e6a245'), [])
-  const doorRimColor = useMemo(() => new THREE.Color('#ffd48a'), [])
-  const monolithColor = useMemo(() => new THREE.Color('#7ce8b8'), [])
-  const monolithRimColor = useMemo(() => new THREE.Color('#d4ffeb'), [])
+  const doorColor = useMemo(() => new THREE.Color('#d9932e'), [])
+  const doorRimColor = useMemo(() => new THREE.Color('#ffe09c'), [])
+  const monolithColor = useMemo(() => new THREE.Color('#14b898'), [])
+  const monolithRimColor = useMemo(() => new THREE.Color('#a8ffe8'), [])
   const lockedLabelTexture = useMemo(() => createLockedDoorLabelTexture(), [])
 
   useEffect(() => {
@@ -530,8 +581,8 @@ export function MuseumRoom() {
       wallMaterial.dispose()
       ceilingMaterial.dispose()
       pillarMaterial.dispose()
+      brassMaterial.dispose()
       stripMaterial.dispose()
-      skylightGlassMaterial.dispose()
       sanctuaryFloorMaterial.dispose()
       monolithBodyMaterial.dispose()
       conduitMaterial.dispose()
@@ -542,8 +593,8 @@ export function MuseumRoom() {
     wallMaterial,
     ceilingMaterial,
     pillarMaterial,
+    brassMaterial,
     stripMaterial,
-    skylightGlassMaterial,
     sanctuaryFloorMaterial,
     monolithBodyMaterial,
     conduitMaterial,
@@ -551,7 +602,7 @@ export function MuseumRoom() {
     lockedLabelTexture,
   ])
 
-  // Animation fluide d'ouverture de la porte énergétique + shader du monolithe (0 setState)
+  // Animation 60 FPS : porte énergétique, anneaux orbitaux/verrière, poussières lumineuses (0 setState, 0 alloc)
   useFrame((state, delta) => {
     const elapsed = state.clock.elapsedTime
     const targetOpen = useArchiveStore.getState().isComplete ? 1 : 0
@@ -571,35 +622,92 @@ export function MuseumRoom() {
 
     if (leftDoorMatRef.current) {
       leftDoorMatRef.current.uTime = elapsed
-      leftDoorMatRef.current.uOpacity = 0.48 * (1 - p)
+      leftDoorMatRef.current.uOpacity = 0.56 * (1 - p)
     }
     if (rightDoorMatRef.current) {
       rightDoorMatRef.current.uTime = elapsed
-      rightDoorMatRef.current.uOpacity = 0.48 * (1 - p)
+      rightDoorMatRef.current.uOpacity = 0.56 * (1 - p)
     }
     if (doorLabelMatRef.current) {
-      doorLabelMatRef.current.opacity = Math.max(0, 0.92 * (1 - p * 2.2))
+      doorLabelMatRef.current.opacity = Math.max(0, 0.96 * (1 - p * 2.2))
     }
     if (monolithCoreMatRef.current) {
       monolithCoreMatRef.current.uTime = elapsed * 0.8
     }
-  })
 
-  const portalAccentColor = isComplete ? '#7ce8b8' : '#e6a245'
+    // Anime les 5 anneaux orbitaux d'hologrammes, 5 halos de socle & 3 anneaux suspendus sous la verrière
+    const rings = ringsRef.current
+    if (rings) {
+      for (let i = 0; i < EXHIBITS.length; i += 1) {
+        const [exX, exY, exZ] = EXHIBITS[i].position
+        const phase = elapsed * 0.72 + i * 1.25
+
+        // 10..14 : Anneau orbital incliné autour de chaque hologramme (centré à y = 2.02)
+        _animDummy.position.set(exX, exY + 2.02 + Math.sin(phase) * 0.06, exZ)
+        _animDummy.rotation.set(
+          Math.PI / 2.6 + Math.sin(phase * 0.65) * 0.2,
+          elapsed * (i % 2 === 0 ? 0.52 : -0.46) + i,
+          0.3 * Math.cos(phase * 0.5),
+        )
+        _animDummy.scale.set(0.84, 0.84, 0.78)
+        _animDummy.updateMatrix()
+        rings.setMatrixAt(EXHIBITS.length * 2 + i, _animDummy.matrix)
+
+        // 15..19 : Halo lumineux doux flottant juste au-dessus du socle
+        const haloPulse = 0.58 + Math.sin(elapsed * 2.1 + i * 0.9) * 0.04
+        _animDummy.position.set(exX, exY + 1.24 + Math.sin(elapsed * 1.8 + i) * 0.018, exZ)
+        _animDummy.rotation.set(Math.PI / 2, 0, elapsed * 0.35)
+        _animDummy.scale.set(haloPulse, haloPulse, 0.65)
+        _animDummy.updateMatrix()
+        rings.setMatrixAt(EXHIBITS.length * 3 + i, _animDummy.matrix)
+      }
+
+      // 20..22 : 3 grands anneaux architecturaux HORIZONTAUX suspendus qui tournent sous la verrière
+      for (let c = 0; c < CEILING_RING_CONFIGS.length; c += 1) {
+        const cfg = CEILING_RING_CONFIGS[c]
+        _animDummy.position.set(0, cfg.y + Math.sin(elapsed * 0.6 + c * 1.4) * 0.035, 0)
+        // En ordre XYZ, rotation.x = PI/2 met le tore à l'horizontale ; rotation.z le fait tourner à plat !
+        _animDummy.rotation.set(
+          Math.PI / 2 + Math.sin(elapsed * 0.35 + c) * cfg.tiltX,
+          Math.cos(elapsed * 0.28 + c) * cfg.tiltZ,
+          elapsed * cfg.speedY,
+        )
+        _animDummy.scale.set(cfg.r, cfg.r, 1.35)
+        _animDummy.updateMatrix()
+        rings.setMatrixAt(EXHIBITS.length * 4 + c, _animDummy.matrix)
+      }
+
+      rings.instanceMatrix.needsUpdate = true
+    }
+
+    // Poussières lumineuses dorées & cyan montant doucement sous la verrière (0 allocation)
+    const dust = dustRef.current
+    if (dust) {
+      for (let i = 0; i < DUST_COUNT; i += 1) {
+        const s = DUST_SEEDS[i]
+        const y = 0.35 + ((s.baseY + elapsed * s.speedY) % 5.45)
+        const x = s.baseX + Math.sin(elapsed * s.swayFreq + s.phase) * s.swayAmp
+        const z = s.baseZ + Math.cos(elapsed * s.swayFreq * 0.85 + s.phase) * s.swayAmp
+        const shimmer = s.scale * (0.72 + 0.28 * Math.sin(elapsed * 2.4 + s.phase))
+        _animDummy.position.set(x, y, z)
+        _animDummy.rotation.set(elapsed * 0.6 + s.phase, elapsed * 0.8, 0)
+        _animDummy.scale.set(shimmer, shimmer, shimmer)
+        _animDummy.updateMatrix()
+        dust.setMatrixAt(i, _animDummy.matrix)
+      }
+      dust.instanceMatrix.needsUpdate = true
+    }
+  })
 
   return (
     <>
-      {/* Atmosphère spatiale sombre + brouillard de profondeur */}
-      <color attach="background" args={['#05070e']} />
-      <fog attach="fog" args={['#05070e', 8, 28]} />
-
-      {/* Voûte étoilée visible au-dessus de la verrière centrale */}
-      <Stars radius={65} depth={45} count={3500} factor={3.6} saturation={0.15} fade speed={0.45} />
+      {/* Atmosphère lumineuse d'atrium futuriste + brume légère lointaine */}
+      <color attach="background" args={['#b8cde3']} />
+      <fog attach="fog" args={['#d6e1ec', 18, 52]} />
 
       <group name="museum-room">
         {/* Collisions physiques fixes : galerie principale + alcôve du Sanctuaire */}
         <RigidBody type="fixed" colliders={false} name="room-colliders">
-          {/* Sol & plafond galerie */}
           <CuboidCollider
             args={[HALF_SIZE, WALL_THICKNESS / 2, HALF_SIZE]}
             position={[0, -WALL_THICKNESS / 2, 0]}
@@ -608,7 +716,6 @@ export function MuseumRoom() {
             args={[HALF_SIZE, WALL_THICKNESS / 2, HALF_SIZE]}
             position={[0, ROOM_HEIGHT + WALL_THICKNESS / 2, 0]}
           />
-          {/* Mur Nord gauche et droite (ouverture centrale de 3.6m vers le Sanctuaire) */}
           <CuboidCollider
             args={[NORTH_SIDE_WIDTH / 2, ROOM_HEIGHT / 2, WALL_THICKNESS / 2]}
             position={[-(PORTAL_HALF_W + NORTH_SIDE_WIDTH / 2), ROOM_HEIGHT / 2, -HALF_SIZE - WALL_THICKNESS / 2]}
@@ -617,7 +724,6 @@ export function MuseumRoom() {
             args={[NORTH_SIDE_WIDTH / 2, ROOM_HEIGHT / 2, WALL_THICKNESS / 2]}
             position={[PORTAL_HALF_W + NORTH_SIDE_WIDTH / 2, ROOM_HEIGHT / 2, -HALF_SIZE - WALL_THICKNESS / 2]}
           />
-          {/* Mur Sud, Ouest, Est galerie */}
           <CuboidCollider
             args={[HALF_SIZE, ROOM_HEIGHT / 2, WALL_THICKNESS / 2]}
             position={[0, ROOM_HEIGHT / 2, HALF_SIZE + WALL_THICKNESS / 2]}
@@ -631,7 +737,6 @@ export function MuseumRoom() {
             position={[HALF_SIZE + WALL_THICKNESS / 2, ROOM_HEIGHT / 2, 0]}
           />
 
-          {/* Colliders de l'alcôve finale ("Le Sanctuaire de Synthèse") */}
           <CuboidCollider
             args={[SANCTUARY_SIZE / 2, WALL_THICKNESS / 2, SANCTUARY_SIZE / 2]}
             position={[0, -WALL_THICKNESS / 2, SANCTUARY_CENTER_Z]}
@@ -649,36 +754,34 @@ export function MuseumRoom() {
             position={[SANCTUARY_SIZE / 2 + WALL_THICKNESS / 2, SANCTUARY_HEIGHT / 2, SANCTUARY_CENTER_Z]}
           />
 
-          {/* Collider du monolithe central du Sanctuaire */}
           <CuboidCollider args={[0.55, 1.9, 0.35]} position={[0, 1.9, -13.3]} />
         </RigidBody>
 
-        {/* Collider actif de la porte énergétique tant que les 5 archives ne sont pas découvertes */}
         {!isComplete && (
           <RigidBody type="fixed" colliders={false} name="portal-door-collider">
             <CuboidCollider args={[PORTAL_HALF_W, PORTAL_HEIGHT / 2, 0.14]} position={[0, PORTAL_HEIGHT / 2, -HALF_SIZE]} />
           </RigidBody>
         )}
 
-        {/* Sol légèrement réfléchissant de la galerie (20m x 20m) */}
+        {/* Sol en marbre clair / béton poli architectural légèrement réfléchissant (20m x 20m) */}
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} receiveShadow>
           <planeGeometry args={[ROOM_SIZE, ROOM_SIZE]} />
           <MeshReflectorMaterial
             blur={[320, 120]}
             resolution={512}
-            mixBlur={0.9}
-            mixStrength={14}
-            roughness={0.82}
-            depthScale={0.6}
+            mixBlur={0.88}
+            mixStrength={1.25}
+            roughness={0.36}
+            depthScale={0.45}
             minDepthThreshold={0.4}
             maxDepthThreshold={1.4}
-            color="#0d111a"
-            metalness={0.58}
-            mirror={0.32}
+            color="#cfd8e3"
+            metalness={0.14}
+            mirror={0.38}
           />
         </mesh>
 
-        {/* Sol de l'alcôve du Sanctuaire de Synthèse (6m x 6m) */}
+        {/* Sol clair de l'alcôve du Sanctuaire de Synthèse (6m x 6m) */}
         <mesh
           rotation={[-Math.PI / 2, 0, 0]}
           position={[0, 0.002, SANCTUARY_CENTER_Z]}
@@ -688,7 +791,7 @@ export function MuseumRoom() {
           <planeGeometry args={[SANCTUARY_SIZE, SANCTUARY_SIZE]} />
         </mesh>
 
-        {/* 5 conduits lumineux au sol reliant chaque socle au Portail Nord (1 seul InstancedMesh) */}
+        {/* 5 conduits au sol laiton -> cyan-menthe (1 seul InstancedMesh) */}
         <instancedMesh
           ref={conduitsRef}
           args={[null, null, conduitSegments.length]}
@@ -698,7 +801,7 @@ export function MuseumRoom() {
           <boxGeometry args={[1, 1, 1]} />
         </instancedMesh>
 
-        {/* 5 socles sculptés + 10 anneaux lumineux en 3 InstancedMesh (-28 draw calls) */}
+        {/* 5 socles sculptés en marbre clair (1 InstancedMesh) */}
         <instancedMesh
           ref={plinthsRef}
           args={[SHARED_PLINTH_GEO, plinthMaterial, EXHIBITS.length]}
@@ -706,15 +809,21 @@ export function MuseumRoom() {
           receiveShadow
           name="instanced-plinths"
         />
+
+        {/* Tous les anneaux lumineux unifiés : socles + orbites hologrammes + 3 anneaux verrière (1 seul InstancedMesh) */}
         <instancedMesh
-          ref={topRingsRef}
-          args={[SHARED_TOP_RING_GEO, conduitMaterial, EXHIBITS.length]}
-          name="instanced-plinth-top-rings"
+          ref={ringsRef}
+          args={[SHARED_UNIT_RING_GEO, conduitMaterial, TOTAL_RINGS]}
+          frustumCulled={false}
+          name="instanced-architectural-rings"
         />
+
+        {/* Poussières lumineuses flottantes dorées & cyan sous la verrière (1 seul InstancedMesh) */}
         <instancedMesh
-          ref={bottomRingsRef}
-          args={[SHARED_BOTTOM_RING_GEO, conduitMaterial, EXHIBITS.length]}
-          name="instanced-plinth-bottom-rings"
+          ref={dustRef}
+          args={[SHARED_DUST_GEO, conduitMaterial, DUST_COUNT]}
+          frustumCulled={false}
+          name="instanced-luminous-dust"
         />
 
         {/* Plafonds périphériques + plafond Sanctuaire en InstancedMesh (1 draw call) */}
@@ -726,26 +835,16 @@ export function MuseumRoom() {
           <planeGeometry args={[1, 1]} />
         </instancedMesh>
 
-        {/* Verrière centrale vitrée donnant sur l'espace */}
-        <mesh
-          rotation={[Math.PI / 2, 0, 0]}
-          position={[0, ROOM_HEIGHT, 0]}
-          material={skylightGlassMaterial}
-          name="ceiling-skylight-glass"
-        >
-          <planeGeometry args={[SKYLIGHT_SIZE, SKYLIGHT_SIZE]} />
-        </mesh>
-
-        {/* Structure métallique et meneaux de la verrière (InstancedMesh, 1 draw call) */}
+        {/* Structure en laiton satiné et meneaux de la verrière (InstancedMesh, 1 draw call) */}
         <instancedMesh
           ref={skylightFrameRef}
           args={[null, null, skylightBeamTransforms.length]}
-          material={pillarMaterial}
+          material={brassMaterial}
         >
           <boxGeometry args={[1, 1, 1]} />
         </instancedMesh>
 
-        {/* Tous les murs de la galerie et du Sanctuaire en InstancedMesh (1 draw call) */}
+        {/* Murs clairs en marbre mat de la galerie et du Sanctuaire (1 draw call) */}
         <instancedMesh
           ref={wallsRef}
           args={[null, null, wallTransforms.length]}
@@ -766,86 +865,72 @@ export function MuseumRoom() {
           <boxGeometry args={[1, 1, 1]} />
         </instancedMesh>
 
-        {/* Bandeaux lumineux encastrés au plafond (InstancedMesh, 1 draw call) */}
+        {/* Bandeaux lumineux architecturaux encastrés au plafond (1 draw call) */}
         <instancedMesh
           ref={stripsRef}
           args={[null, null, ceilingStripPositions.length]}
           material={stripMaterial}
         >
-          <boxGeometry args={[0.14, 0.05, 14]} />
+          <boxGeometry args={[0.18, 0.05, 14]} />
         </instancedMesh>
 
-        {/* Linteau lumineux de statut du portail Nord (ambre verrouillé -> vert-menthe ouvert) */}
-        <mesh position={[0, PORTAL_HEIGHT + 0.02, -HALF_SIZE + 0.37]}>
-          <boxGeometry args={[PORTAL_WIDTH + 0.1, 0.06, 0.06]} />
-          <meshStandardMaterial
-            color={portalAccentColor}
-            emissive={portalAccentColor}
-            emissiveIntensity={1.85}
-            toneMapped={false}
-          />
-        </mesh>
-
-        {/* Porte énergétique translucide (s'ouvre fluidement dans useFrame dès isComplete === true) */}
+        {/* Porte énergétique translucide */}
         <group ref={portalGroupRef} name="portal-energy-door">
-          {/* Vantail énergétique gauche (pivoté depuis le montant gauche) */}
           <group ref={leftDoorRef} position={[-PORTAL_HALF_W, PORTAL_HEIGHT / 2, -HALF_SIZE + 0.04]}>
             <mesh position={[PORTAL_HALF_W / 2, 0, 0]}>
               <planeGeometry args={[PORTAL_HALF_W, PORTAL_HEIGHT]} />
               <hologramMaterial
                 ref={leftDoorMatRef}
                 transparent
-                blending={THREE.AdditiveBlending}
+                blending={THREE.NormalBlending}
                 depthWrite={false}
                 side={THREE.DoubleSide}
                 toneMapped={false}
                 uColor={doorColor}
                 uRimColor={doorRimColor}
-                uBloomStrength={1.6}
+                uBloomStrength={1.45}
                 uScanlineDensity={18.0}
                 uGlitchStrength={0.012}
-                uOpacity={0.48}
+                uOpacity={0.56}
               />
             </mesh>
           </group>
 
-          {/* Vantail énergétique droit (pivoté depuis le montant droit) */}
           <group ref={rightDoorRef} position={[PORTAL_HALF_W, PORTAL_HEIGHT / 2, -HALF_SIZE + 0.04]}>
             <mesh position={[-PORTAL_HALF_W / 2, 0, 0]}>
               <planeGeometry args={[PORTAL_HALF_W, PORTAL_HEIGHT]} />
               <hologramMaterial
                 ref={rightDoorMatRef}
                 transparent
-                blending={THREE.AdditiveBlending}
+                blending={THREE.NormalBlending}
                 depthWrite={false}
                 side={THREE.DoubleSide}
                 toneMapped={false}
                 uColor={doorColor}
                 uRimColor={doorRimColor}
-                uBloomStrength={1.6}
+                uBloomStrength={1.45}
                 uScanlineDensity={18.0}
                 uGlitchStrength={0.012}
-                uOpacity={0.48}
+                uOpacity={0.56}
               />
             </mesh>
           </group>
 
-          {/* Label discret de verrouillage devant la barrière énergétique */}
           {lockedLabelTexture && (
-            <mesh position={[0, 1.85, -HALF_SIZE + 0.1]}>
-              <planeGeometry args={[2.1, 0.52]} />
+            <mesh position={[0, 1.85, -HALF_SIZE + 0.12]}>
+              <planeGeometry args={[2.25, 0.56]} />
               <meshBasicMaterial
                 ref={doorLabelMatRef}
                 map={lockedLabelTexture}
                 transparent
-                opacity={0.92}
+                opacity={0.96}
                 toneMapped={false}
               />
             </mesh>
           )}
         </group>
 
-        {/* Monolithe lumineux central interactif dans le Sanctuaire de Synthèse */}
+        {/* Monolithe sculptural sombre dans le Sanctuaire clair pour un contraste fort */}
         <group
           position={[0, 0, -13.3]}
           name="synthesis-monolith"
@@ -874,62 +959,52 @@ export function MuseumRoom() {
             castShadow
             receiveShadow
           >
-            <boxGeometry args={[0.92, 3.7, 0.34]} />
+            <boxGeometry args={[0.96, 3.7, 0.36]} />
           </mesh>
-          <mesh position={[0, 1.9, 0.19]} userData={monolithUserData}>
-            <planeGeometry args={[0.28, 3.25]} />
+          <mesh position={[0, 1.9, 0.2]} userData={monolithUserData}>
+            <planeGeometry args={[0.3, 3.28]} />
             <hologramMaterial
               ref={monolithCoreMatRef}
               transparent
-              blending={THREE.AdditiveBlending}
+              blending={THREE.NormalBlending}
               depthWrite={false}
               side={THREE.DoubleSide}
               toneMapped={false}
               uColor={monolithColor}
               uRimColor={monolithRimColor}
-              uBloomStrength={2.5}
+              uBloomStrength={1.85}
               uScanlineDensity={22.0}
-              uGlitchStrength={0.015}
+              uGlitchStrength={0.014}
               uOpacity={0.92}
             />
           </mesh>
-          <pointLight position={[0, 2.2, 1.1]} intensity={8.5} distance={9} color="#7ce8b8" />
+          <pointLight position={[0, 2.2, 1.2]} intensity={9} distance={10} color="#7ce8b8" />
         </group>
 
-        {/* Particules flottantes subtiles autour du socle central */}
-        <Sparkles
-          count={56}
-          scale={[4.6, 3.4, 4.6]}
-          position={[0, 2.05, 0]}
-          size={2.1}
-          speed={0.28}
-          opacity={0.55}
-          color="#5eeeff"
-          noise={0.6}
-        />
+        {/* Éclairage lumineux de galerie contemporaine : ciel clair + lumière zénithale + rebonds doux */}
+        <ambientLight intensity={0.76} color="#f2f6fc" />
+        <hemisphereLight args={['#eef6ff', '#dfd2be', 1.28]} />
 
-        {/* Éclairage architectural muséal */}
-        <ambientLight intensity={0.24} color="#7e9bc4" />
-        <hemisphereLight args={['#1d314d', '#06080f', 0.5]} />
-
-        {/* Projecteur principal sur le socle central */}
-        <spotLight
-          position={[0, ROOM_HEIGHT - 0.25, 0.4]}
-          angle={0.56}
-          penumbra={0.72}
-          intensity={44}
-          distance={16}
-          decay={1.8}
-          color="#cfeaff"
+        {/* Lumière directionnelle zénithale douce traversant la verrière (ombres douces sur tout le musée) */}
+        <directionalLight
+          position={[4.5, 14.5, 5.5]}
+          intensity={1.95}
+          color="#fff8ee"
           castShadow
           shadow-mapSize-width={1024}
           shadow-mapSize-height={1024}
-          shadow-bias={-0.0005}
+          shadow-camera-left={-12}
+          shadow-camera-right={12}
+          shadow-camera-top={12}
+          shadow-camera-bottom={-12}
+          shadow-camera-near={1}
+          shadow-camera-far={34}
+          shadow-bias={-0.0004}
         />
 
-        {/* Contre-jour doux d'ambiance */}
-        <pointLight position={[-6.5, 4.4, -6.5]} intensity={6.5} distance={15} color="#3b78b8" />
-        <pointLight position={[6.5, 4.4, 6.5]} intensity={5.5} distance={15} color="#7aa2d4" />
+        {/* Éclairages d'appoint chaud (laiton/or) et frais (cyan verrière) */}
+        <pointLight position={[-6.5, 4.6, -6.5]} intensity={10} distance={18} color="#ffe7c2" />
+        <pointLight position={[6.5, 4.6, 6.5]} intensity={10} distance={18} color="#cceeff" />
       </group>
     </>
   )

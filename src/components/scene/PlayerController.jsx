@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import { CapsuleCollider, RigidBody } from '@react-three/rapier'
 import { useArchiveStore } from '../../store/useArchiveStore'
-import { CINEMATIC_TOTAL_DURATION } from '../../data/cinematicActs'
+import { CINEMATIC_TOTAL_DURATION, PROLOGUE_DURATION } from '../../data/cinematicActs'
 import { PlayerBody } from './PlayerBody'
 
 const MOVE_SPEED = 4.6
@@ -86,6 +86,7 @@ function easeInOut(t) {
 
 export function PlayerController() {
   const bodyRef = useRef(null)
+  const bodySyncRef = useRef(null)
   const yawRef = useRef(0)
   const pitchRef = useRef(0)
   const cinematicTimeRef = useRef(0)
@@ -102,8 +103,10 @@ export function PlayerController() {
     floorY: 0,
     z: 8.2,
     yaw: 0,
+    pitch: 0,
     speed: 0,
     cinematicSec: 0,
+    interactAt: 0,
   })
 
   const keysRef = useRef({
@@ -265,6 +268,8 @@ export function PlayerController() {
     }
     yawRef.current = 0
     pitchRef.current = 0
+    playerMotionRef.current.yaw = 0
+    playerMotionRef.current.pitch = 0
     wasInSanctuaryRef.current = false
     if (!useArchiveStore.getState().isCinematicPlaying) {
       camera.rotation.order = 'YXZ'
@@ -450,6 +455,7 @@ export function PlayerController() {
         keysRef.current[key] = true
       }
       if (event.code === 'KeyE') {
+        playerMotionRef.current.interactAt = performance.now()
         triggerCenterInteract()
       }
     }
@@ -463,6 +469,7 @@ export function PlayerController() {
 
     const onMouseDown = (event) => {
       if (event.button === 0 && document.pointerLockElement) {
+        playerMotionRef.current.interactAt = performance.now()
         triggerCenterInteract()
       }
     }
@@ -511,16 +518,22 @@ export function PlayerController() {
 
     const dt = Math.min(delta, 0.05)
 
+    const flushBodySync = () => {
+      camera.updateMatrixWorld()
+      bodySyncRef.current?.(threeState, dt)
+    }
+
     // Phase 1 : Écran d'intro
     if (!entered) {
       if (body) {
         const vel = body.linvel()
         body.setLinvel({ x: 0, y: vel.y, z: 0 }, true)
       }
+      flushBodySync()
       return
     }
 
-    // Phase 2 : Cinématique multi-actes 35 s (4 actes, FOV 78° -> 52° -> 60°, zéro setState par frame)
+    // Phase 2 : Prologue 6 s + Cinématique multi-actes 35 s (zéro setState par frame)
     if (cinematic) {
       if (body) {
         const vel = body.linvel()
@@ -529,31 +542,33 @@ export function PlayerController() {
 
       cinematicTimeRef.current = Math.min(cinematicTimeRef.current + dt, CINEMATIC_TOTAL_DURATION)
       const sec = cinematicTimeRef.current
-      playerMotionRef.current.cinematicSec = sec
+      const flySec = Math.max(0, sec - PROLOGUE_DURATION)
+      playerMotionRef.current.cinematicSec = flySec
       playerMotionRef.current.x = 0
       playerMotionRef.current.z = 8.2
       playerMotionRef.current.floorY = 0
       playerMotionRef.current.yaw = 0
+      playerMotionRef.current.pitch = 0
       playerMotionRef.current.speed = 0
 
       let targetFov = DEFAULT_FOV
-      if (sec < 8) {
-        const u = easeInOut(sec / 8)
+      if (flySec < 8) {
+        const u = easeInOut(flySec / 8)
         ACT1_POS.getPoint(u, _cinPos)
         ACT1_LOOK.getPoint(u, _cinLook)
         targetFov = THREE.MathUtils.lerp(78, 68, u)
-      } else if (sec < 18) {
-        const u = easeInOut((sec - 8) / 10)
+      } else if (flySec < 18) {
+        const u = easeInOut((flySec - 8) / 10)
         ACT2_POS.getPoint(u, _cinPos)
         ACT2_LOOK.getPoint(u, _cinLook)
         targetFov = THREE.MathUtils.lerp(68, 56, u)
-      } else if (sec < 27) {
-        const u = easeInOut((sec - 18) / 9)
+      } else if (flySec < 27) {
+        const u = easeInOut((flySec - 18) / 9)
         ACT3_POS.getPoint(u, _cinPos)
         ACT3_LOOK.getPoint(u, _cinLook)
         targetFov = THREE.MathUtils.lerp(56, 52, u)
       } else {
-        const u = easeInOut((sec - 27) / 8)
+        const u = easeInOut((flySec - 27) / 8)
         ACT4_POS.getPoint(u, _cinPos)
         ACT4_LOOK.getPoint(u, _cinLook)
         targetFov = THREE.MathUtils.lerp(52, DEFAULT_FOV, u)
@@ -569,13 +584,18 @@ export function PlayerController() {
         camera.updateProjectionMatrix()
       }
 
+      flushBodySync()
+
       if (sec >= CINEMATIC_TOTAL_DURATION) {
         state.finishCinematic()
       }
       return
     }
 
-    if (!body) return
+    if (!body) {
+      flushBodySync()
+      return
+    }
 
     // Phase 2b : Hyper-Saut Temporel (FOV 60° -> 92° -> 60°, téléportation exacte au pic 0,55 s)
     if (activeTeleport) {
@@ -624,7 +644,9 @@ export function PlayerController() {
       playerMotionRef.current.z = tr.z
       playerMotionRef.current.floorY = Math.max(0, tr.y - 0.9)
       playerMotionRef.current.yaw = yawRef.current
+      playerMotionRef.current.pitch = pitchRef.current
       playerMotionRef.current.speed = 0
+      flushBodySync()
       return
     }
 
@@ -647,7 +669,9 @@ export function PlayerController() {
       playerMotionRef.current.z = translation.z
       playerMotionRef.current.floorY = Math.max(0, translation.y - 0.9)
       playerMotionRef.current.yaw = yawRef.current
+      playerMotionRef.current.pitch = pitchRef.current
       playerMotionRef.current.speed = 0
+      flushBodySync()
       return
     }
 
@@ -674,15 +698,17 @@ export function PlayerController() {
     const currentVel = body.linvel()
     body.setLinvel({ x: _moveDir.x, y: currentVel.y, z: _moveDir.z }, true)
 
-    const headBobY = Math.sin(bobPhaseRef.current) * 0.028 * bobAmountRef.current
+    const headBobY = Math.sin(bobPhaseRef.current) * 0.024 * bobAmountRef.current
     camera.position.set(translation.x, translation.y + EYE_OFFSET_Y + headBobY, translation.z)
 
-    // Alimente PlayerBody sans aucun setState
+    // Alimente PlayerBody puis synchronise ses matrices SUR la matrice monde finale de camera (zéro saccade)
     playerMotionRef.current.x = translation.x
     playerMotionRef.current.z = translation.z
     playerMotionRef.current.floorY = Math.max(0, translation.y - 0.9)
     playerMotionRef.current.yaw = yawRef.current
+    playerMotionRef.current.pitch = pitchRef.current
     playerMotionRef.current.speed = horizSpeed
+    flushBodySync()
 
     // Déclencheur bidirectionnel du Portail Nord (5/5) vers/depuis le Sanctuaire (cooldown 3 s)
     if (complete && Math.abs(translation.x) < 1.75) {
@@ -744,7 +770,7 @@ export function PlayerController() {
         <CapsuleCollider args={[0.55, 0.35]} />
       </RigidBody>
 
-      <PlayerBody motionRef={playerMotionRef} />
+      <PlayerBody motionRef={playerMotionRef} syncRef={bodySyncRef} />
     </>
   )
 }

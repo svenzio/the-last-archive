@@ -1,12 +1,15 @@
 import { useEffect, useId, useRef } from 'react'
 import { useArchiveStore } from '../../store/useArchiveStore'
+import { EXHIBITS } from '../../data/exhibitData'
 import { narratorEngine } from '../../ai/narratorEngine'
 import { ArchiveVideoPlayer } from './ArchiveVideoPlayer'
 
 export function ArchiveModal() {
   const dialogRef = useRef(null)
+  const scrollRef = useRef(null)
   const titleId = useId()
   const selectedExhibit = useArchiveStore((state) => state.selectedExhibit)
+  const selectExhibit = useArchiveStore((state) => state.selectExhibit)
   const clearSelectedExhibit = useArchiveStore((state) => state.clearSelectedExhibit)
 
   // Synchronise l'ouverture/fermeture native du <dialog> via showModal()
@@ -17,6 +20,9 @@ export function ArchiveModal() {
     if (selectedExhibit) {
       if (!dialog.open) {
         dialog.showModal()
+      }
+      if (scrollRef.current) {
+        scrollRef.current.scrollTop = 0
       }
     } else if (dialog.open) {
       dialog.close()
@@ -66,6 +72,17 @@ export function ArchiveModal() {
     clearSelectedExhibit()
   }
 
+  const currentIdx = selectedExhibit
+    ? EXHIBITS.findIndex((ex) => ex.id === selectedExhibit.id)
+    : -1
+  const nextExhibit =
+    currentIdx >= 0 ? EXHIBITS[(currentIdx + 1) % EXHIBITS.length] : EXHIBITS[0]
+
+  const handleNextArchive = () => {
+    narratorEngine.stop()
+    selectExhibit(nextExhibit)
+  }
+
   return (
     <dialog
       ref={dialogRef}
@@ -100,7 +117,7 @@ export function ArchiveModal() {
             <p className="archive-sheet__subtitle">{selectedExhibit.subtitle}</p>
           </header>
 
-          <div className="archive-sheet__scroll">
+          <div ref={scrollRef} className="archive-sheet__scroll">
             <div className="archive-sheet__media">
               <ArchiveVideoPlayer key={selectedExhibit.id} exhibit={selectedExhibit} />
             </div>
@@ -125,22 +142,37 @@ export function ArchiveModal() {
             </dl>
 
             <section className="archive-sheet__body archive-sheet__body--nested">
-              <h2 className="archive-section-label">SYNTHÈSE HISTORIQUE</h2>
+              {/* 1. L'Invention */}
+              <h2 className="archive-section-label">01 // L&apos;INVENTION</h2>
               <p className="archive-sheet__summary">
                 {selectedExhibit.description || selectedExhibit.summary}
               </p>
+              {selectedExhibit.inventorsAnecdote && (
+                <p className="archive-sheet__detail">{selectedExhibit.inventorsAnecdote}</p>
+              )}
 
+              {/* 2. L'Impact Humain (2006-2046) */}
               {selectedExhibit.humanImpact && (
                 <>
-                  <h2 className="archive-section-label">IMPACT SUR L&apos;HUMANITÉ</h2>
+                  <h2 className="archive-section-label">
+                    02 // L&apos;IMPACT HUMAIN (2006–2046)
+                  </h2>
                   <p className="archive-sheet__detail">{selectedExhibit.humanImpact}</p>
                 </>
               )}
 
-              {selectedExhibit.inventorsAnecdote && (
+              {/* 3. Mini-frise chronologique — 3 Jalons Clés datés */}
+              {selectedExhibit.milestones?.length > 0 && (
                 <>
-                  <h2 className="archive-section-label">INVENTEURS &amp; COLLECTIFS</h2>
-                  <p className="archive-sheet__detail">{selectedExhibit.inventorsAnecdote}</p>
+                  <h2 className="archive-section-label">03 // 3 JALONS CLÉS</h2>
+                  <ol className="archive-timeline">
+                    {selectedExhibit.milestones.map((m) => (
+                      <li key={`${selectedExhibit.id}-${m.year}`} className="archive-timeline__item">
+                        <span className="archive-timeline__year">{m.year}</span>
+                        <span className="archive-timeline__text">{m.label}</span>
+                      </li>
+                    ))}
+                  </ol>
                 </>
               )}
 
@@ -164,12 +196,26 @@ export function ArchiveModal() {
             </section>
           </div>
 
-          <form method="dialog" className="archive-sheet__footer">
-            <span className="archive-sheet__hint">ÉCHAP POUR REPRENDRE LA VISITE</span>
-            <button type="submit" value="close" className="archive-close-btn" autoFocus>
-              Fermer
-            </button>
-          </form>
+          <footer className="archive-sheet__footer archive-modal-footer">
+            <span className="archive-sheet__hint">
+              ARCHIVE {currentIdx + 1} / {EXHIBITS.length} · ÉCHAP POUR REPRENDRE
+            </span>
+            <div className="archive-footer-actions">
+              <button
+                type="button"
+                className="archive-next-btn"
+                onClick={handleNextArchive}
+                aria-label={`Archive suivante : ${nextExhibit.title} (${nextExhibit.year})`}
+              >
+                ARCHIVE SUIVANTE →
+              </button>
+              <form method="dialog">
+                <button type="submit" value="close" className="archive-close-btn" autoFocus>
+                  Fermer
+                </button>
+              </form>
+            </div>
+          </footer>
         </article>
       )}
     </dialog>

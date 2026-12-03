@@ -7,12 +7,12 @@ import { useArchiveStore } from '../../store/useArchiveStore'
 import '../../shaders/HologramMaterial'
 
 const noopRaycast = () => null
-const DISCOVERED_RING_COLOR = '#7ce8b8'
+const DISCOVERED_RING_COLOR = '#34d399'
 const _standPos = new THREE.Vector3()
 
-// Géométries partagées (les socles + anneaux sont instanciés dans MuseumRoom.jsx pour réduire les draw calls)
-const SHARED_PLAQUE_GEO = new THREE.PlaneGeometry(0.84, 0.42)
-const SHARED_CONE_GEO = new THREE.CylinderGeometry(0.92, 0.4, 1.54, 32, 1, true)
+// Géométries partagées (cartel holographique 3D agrandi + cône de projection lumineux)
+const SHARED_CARTEL_GEO = new THREE.PlaneGeometry(1.34, 0.74)
+const SHARED_CONE_GEO = new THREE.CylinderGeometry(1.06, 0.46, 1.72, 32, 1, true)
 
 class ModelErrorBoundary extends Component {
   constructor(props) {
@@ -44,40 +44,98 @@ function GltfArtifact({ url, userData }) {
     return clone
   }, [scene, userData])
 
-  return <primitive object={clonedScene} scale={0.75} />
+  return <primitive object={clonedScene} scale={0.9} />
 }
 
-function createPlaqueTexture(exhibit, isDiscovered) {
+// Cartel holographique 3D haute lisibilité (année en grand, titre, catégorie, badge RESTAURÉ ✓ / À RESTAURER)
+function createCartelTexture(exhibit, isDiscovered) {
   const canvas = document.createElement('canvas')
-  canvas.width = 512
-  canvas.height = 256
+  canvas.width = 768
+  canvas.height = 424
   const ctx = canvas.getContext('2d')
   if (!ctx) return null
 
-  const accent = isDiscovered ? DISCOVERED_RING_COLOR : exhibit.accentColor
+  const accent = isDiscovered ? '#5af0b4' : exhibit.accentColor
 
-  ctx.fillStyle = '#0c1018'
-  ctx.fillRect(0, 0, 512, 256)
+  // Fond verre obsidienne dépoli ultra-contrasté sur marbre clair
+  ctx.fillStyle = 'rgba(11, 17, 29, 0.92)'
+  ctx.fillRect(0, 0, 768, 424)
 
-  ctx.strokeStyle = 'rgba(237, 231, 220, 0.24)'
+  // Filet architectural + liseré supérieur accentué
+  ctx.strokeStyle = isDiscovered ? 'rgba(90, 240, 180, 0.62)' : 'rgba(237, 231, 220, 0.32)'
+  ctx.lineWidth = 3
+  ctx.strokeRect(10, 10, 748, 404)
+
+  ctx.fillStyle = accent
+  ctx.fillRect(10, 10, 748, 8)
+
+  // Repères de coin holographiques
+  ctx.strokeStyle = accent
+  ctx.lineWidth = 4
+  ctx.beginPath()
+  ctx.moveTo(24, 52)
+  ctx.lineTo(24, 28)
+  ctx.lineTo(48, 28)
+  ctx.moveTo(720, 28)
+  ctx.lineTo(744, 28)
+  ctx.lineTo(744, 52)
+  ctx.moveTo(24, 372)
+  ctx.lineTo(24, 396)
+  ctx.lineTo(48, 396)
+  ctx.moveTo(720, 396)
+  ctx.lineTo(744, 396)
+  ctx.lineTo(744, 372)
+  ctx.stroke()
+
+  // Grande année éditoriale (ex: 2012, 2020, 2026, 2035, 2044)
+  ctx.font = '700 92px "Space Grotesk", system-ui, sans-serif'
+  ctx.fillStyle = accent
+  ctx.textAlign = 'left'
+  ctx.fillText(String(exhibit.year), 36, 126)
+
+  // Badge de statut en haut à droite : RESTAURÉ ✓ ou À RESTAURER
+  const badgeText = isDiscovered ? 'RESTAURÉ ✓' : 'À RESTAURER'
+  ctx.font = '600 22px "IBM Plex Mono", Consolas, monospace'
+  const badgeMetrics = ctx.measureText(badgeText)
+  const badgeW = Math.ceil(badgeMetrics.width) + 36
+  const badgeH = 46
+  const badgeX = 732 - badgeW
+  const badgeY = 52
+
+  ctx.fillStyle = isDiscovered ? 'rgba(52, 211, 153, 0.18)' : 'rgba(230, 162, 69, 0.2)'
+  ctx.fillRect(badgeX, badgeY, badgeW, badgeH)
+  ctx.strokeStyle = isDiscovered ? '#5af0b4' : '#f0b85a'
   ctx.lineWidth = 2
-  ctx.strokeRect(8, 8, 496, 240)
+  ctx.strokeRect(badgeX, badgeY, badgeW, badgeH)
 
-  ctx.fillStyle = accent
-  ctx.fillRect(8, 8, 496, 6)
+  ctx.fillStyle = isDiscovered ? '#88ffd0' : '#ffd58a'
+  ctx.textAlign = 'center'
+  ctx.fillText(badgeText, badgeX + badgeW / 2, badgeY + 31)
 
+  // Code archive sous le badge
   ctx.font = '500 18px "IBM Plex Mono", Consolas, monospace'
-  ctx.fillStyle = accent
-  ctx.fillText(`${exhibit.id}  //  ${exhibit.year}`, 28, 48)
+  ctx.fillStyle = 'rgba(182, 194, 212, 0.85)'
+  ctx.textAlign = 'right'
+  ctx.fillText(exhibit.id, 732, 126)
 
-  ctx.font = '600 28px "Space Grotesk", system-ui, sans-serif'
-  ctx.fillStyle = '#ede7dc'
+  // Filet séparateur horizontal
+  ctx.strokeStyle = 'rgba(237, 231, 220, 0.18)'
+  ctx.lineWidth = 1.5
+  ctx.beginPath()
+  ctx.moveTo(36, 154)
+  ctx.lineTo(732, 154)
+  ctx.stroke()
+
+  // Titre principal lisible (retour à la ligne propre sur 2 lignes max)
+  ctx.textAlign = 'left'
+  ctx.font = '600 42px "Space Grotesk", system-ui, sans-serif'
+  ctx.fillStyle = '#f6f2ea'
   const words = exhibit.title.split(' ')
   const lines = []
   let currentLine = ''
   for (const word of words) {
     const candidate = currentLine ? `${currentLine} ${word}` : word
-    if (ctx.measureText(candidate).width > 452 && currentLine) {
+    if (ctx.measureText(candidate).width > 690 && currentLine) {
       lines.push(currentLine)
       currentLine = word
     } else {
@@ -87,24 +145,28 @@ function createPlaqueTexture(exhibit, isDiscovered) {
   if (currentLine) lines.push(currentLine)
 
   lines.slice(0, 2).forEach((line, idx) => {
-    ctx.fillText(line, 28, 98 + idx * 36)
+    ctx.fillText(line, 36, 216 + idx * 50)
   })
 
-  ctx.strokeStyle = 'rgba(237, 231, 220, 0.14)'
-  ctx.lineWidth = 1
+  // Sous-titre succinct
+  ctx.font = '400 22px "Space Grotesk", system-ui, sans-serif'
+  ctx.fillStyle = '#b4bfd0'
+  ctx.fillText(exhibit.subtitle, 36, lines.length > 1 ? 314 : 274, 692)
+
+  // Bandeau pied : catégorie à gauche + invite d'interaction à droite
+  ctx.strokeStyle = 'rgba(237, 231, 220, 0.16)'
   ctx.beginPath()
-  ctx.moveTo(28, 178)
-  ctx.lineTo(484, 178)
+  ctx.moveTo(36, 342)
+  ctx.lineTo(732, 342)
   ctx.stroke()
 
-  ctx.font = '500 16px "IBM Plex Mono", Consolas, monospace'
-  ctx.fillStyle = '#9da4b0'
-  ctx.fillText(exhibit.category, 28, 214)
+  ctx.font = '600 20px "IBM Plex Mono", Consolas, monospace'
+  ctx.fillStyle = accent
+  ctx.fillText(exhibit.category, 36, 382)
 
-  const statusText = isDiscovered ? 'ARCHIVE CONSULTÉE' : 'CLIC / E · CONSULTER'
-  ctx.fillStyle = isDiscovered ? DISCOVERED_RING_COLOR : '#ede7dc'
+  ctx.fillStyle = '#ede7dc'
   ctx.textAlign = 'right'
-  ctx.fillText(statusText, 484, 214)
+  ctx.fillText('CLIC / [E] · CONSULTER', 732, 382)
   ctx.textAlign = 'left'
 
   const texture = new THREE.CanvasTexture(canvas)
@@ -117,23 +179,23 @@ function createPlaqueTexture(exhibit, isDiscovered) {
 function ProceduralHologram({ shape, primaryMatRef, secondaryMatRef, colorObj, rimColorObj, userData }) {
   const matProps = {
     transparent: true,
-    blending: THREE.AdditiveBlending,
+    blending: THREE.NormalBlending,
     depthWrite: false,
     side: THREE.DoubleSide,
     toneMapped: false,
     uColor: colorObj,
     uRimColor: rimColorObj,
-    uBloomStrength: 2.3,
+    uBloomStrength: 1.95,
     uScanlineDensity: 24.0,
-    uGlitchStrength: 0.04,
-    uOpacity: 0.86,
+    uGlitchStrength: 0.032,
+    uOpacity: 0.92,
   }
 
   switch (shape) {
     case 'torusKnot':
       return (
         <mesh userData={userData}>
-          <torusKnotGeometry args={[0.32, 0.09, 96, 20]} />
+          <torusKnotGeometry args={[0.42, 0.115, 96, 20]} />
           <hologramMaterial ref={primaryMatRef} {...matProps} />
         </mesh>
       )
@@ -142,17 +204,17 @@ function ProceduralHologram({ shape, primaryMatRef, secondaryMatRef, colorObj, r
       return (
         <group>
           <mesh userData={userData}>
-            <icosahedronGeometry args={[0.42, 1]} />
+            <icosahedronGeometry args={[0.54, 1]} />
             <hologramMaterial ref={primaryMatRef} {...matProps} />
           </mesh>
           <mesh userData={userData}>
-            <icosahedronGeometry args={[0.56, 0]} />
+            <icosahedronGeometry args={[0.72, 0]} />
             <hologramMaterial
               ref={secondaryMatRef}
               {...matProps}
               wireframe
-              uBloomStrength={1.9}
-              uOpacity={0.55}
+              uBloomStrength={1.65}
+              uOpacity={0.72}
             />
           </mesh>
         </group>
@@ -162,19 +224,19 @@ function ProceduralHologram({ shape, primaryMatRef, secondaryMatRef, colorObj, r
       return (
         <group>
           <mesh rotation={[Math.PI / 3, 0.2, 0]} userData={userData}>
-            <torusGeometry args={[0.52, 0.022, 14, 56]} />
-            <hologramMaterial ref={primaryMatRef} {...matProps} uBloomStrength={2.5} />
+            <torusGeometry args={[0.66, 0.03, 14, 56]} />
+            <hologramMaterial ref={primaryMatRef} {...matProps} uBloomStrength={2.1} />
           </mesh>
           <mesh rotation={[-Math.PI / 3, Math.PI / 4, 0]} userData={userData}>
-            <torusGeometry args={[0.4, 0.02, 14, 48]} />
-            <hologramMaterial ref={secondaryMatRef} {...matProps} uBloomStrength={2.2} />
+            <torusGeometry args={[0.5, 0.026, 14, 48]} />
+            <hologramMaterial ref={secondaryMatRef} {...matProps} uBloomStrength={1.9} />
           </mesh>
           <mesh userData={userData}>
-            <octahedronGeometry args={[0.16, 0]} />
+            <octahedronGeometry args={[0.24, 0]} />
             <meshStandardMaterial
               color={rimColorObj}
               emissive={colorObj}
-              emissiveIntensity={2.4}
+              emissiveIntensity={2.1}
               toneMapped={false}
             />
           </mesh>
@@ -185,22 +247,22 @@ function ProceduralHologram({ shape, primaryMatRef, secondaryMatRef, colorObj, r
       return (
         <group>
           <mesh userData={userData}>
-            <sphereGeometry args={[0.45, 22, 16]} />
+            <sphereGeometry args={[0.58, 22, 16]} />
             <hologramMaterial
               ref={primaryMatRef}
               {...matProps}
               wireframe
-              uBloomStrength={2.2}
-              uOpacity={0.78}
+              uBloomStrength={1.85}
+              uOpacity={0.85}
             />
           </mesh>
           <mesh userData={userData}>
-            <sphereGeometry args={[0.25, 20, 16]} />
+            <sphereGeometry args={[0.33, 20, 16]} />
             <hologramMaterial
               ref={secondaryMatRef}
               {...matProps}
-              uBloomStrength={2.6}
-              uScanlineDensity={32.0}
+              uBloomStrength={2.1}
+              uScanlineDensity={30.0}
             />
           </mesh>
         </group>
@@ -209,27 +271,17 @@ function ProceduralHologram({ shape, primaryMatRef, secondaryMatRef, colorObj, r
     case 'octahedron':
     default:
       return (
-        <group>
-          <mesh userData={userData}>
-            <octahedronGeometry args={[0.46, 0]} />
-            <hologramMaterial ref={primaryMatRef} {...matProps} />
-          </mesh>
-          <mesh rotation={[Math.PI / 2.4, 0.3, 0]} userData={userData}>
-            <torusGeometry args={[0.66, 0.015, 14, 56]} />
-            <meshStandardMaterial
-              color={rimColorObj}
-              emissive={colorObj}
-              emissiveIntensity={2.05}
-              toneMapped={false}
-            />
-          </mesh>
-        </group>
+        <mesh userData={userData}>
+          <octahedronGeometry args={[0.64, 0]} />
+          <hologramMaterial ref={primaryMatRef} {...matProps} />
+        </mesh>
       )
   }
 }
 
 export function ExhibitStand({ exhibit }) {
   const artifactGroupRef = useRef(null)
+  const cartelMeshRef = useRef(null)
   const primaryMatRef = useRef(null)
   const secondaryMatRef = useRef(null)
   const beamMatRef = useRef(null)
@@ -240,22 +292,25 @@ export function ExhibitStand({ exhibit }) {
   const isDiscovered = useArchiveStore((state) => state.discoveredIds.includes(exhibit.id))
 
   const userData = useMemo(() => ({ exhibitData: exhibit }), [exhibit])
-  const colorObj = useMemo(() => new THREE.Color(exhibit.accentColor), [exhibit.accentColor])
+  const colorObj = useMemo(
+    () => new THREE.Color(isDiscovered ? DISCOVERED_RING_COLOR : exhibit.accentColor),
+    [exhibit.accentColor, isDiscovered],
+  )
   const rimColorObj = useMemo(
-    () => new THREE.Color(exhibit.rimColor || exhibit.accentColor),
-    [exhibit.rimColor, exhibit.accentColor],
+    () => new THREE.Color(isDiscovered ? '#b4ffe0' : exhibit.rimColor || exhibit.accentColor),
+    [exhibit.rimColor, exhibit.accentColor, isDiscovered],
   )
 
-  const plaqueTexture = useMemo(
-    () => createPlaqueTexture(exhibit, isDiscovered),
+  const cartelTexture = useMemo(
+    () => createCartelTexture(exhibit, isDiscovered),
     [exhibit, isDiscovered],
   )
 
   useEffect(() => {
     return () => {
-      plaqueTexture?.dispose()
+      cartelTexture?.dispose()
     }
-  }, [plaqueTexture])
+  }, [cartelTexture])
 
   useEffect(() => {
     return () => {
@@ -271,26 +326,33 @@ export function ExhibitStand({ exhibit }) {
 
     if (primaryMatRef.current) {
       primaryMatRef.current.uTime = elapsed
-      primaryMatRef.current.uGlitchStrength = 0.014 + instability * 0.088
+      primaryMatRef.current.uGlitchStrength = 0.012 + instability * 0.072
     }
     if (secondaryMatRef.current) {
       secondaryMatRef.current.uTime = elapsed * 1.2
-      secondaryMatRef.current.uGlitchStrength = 0.01 + instability * 0.068
+      secondaryMatRef.current.uGlitchStrength = 0.009 + instability * 0.058
     }
     if (beamMatRef.current) {
       beamMatRef.current.uTime = elapsed
     }
 
     if (artifactGroupRef.current) {
-      artifactGroupRef.current.rotation.y += delta * 0.4
-      artifactGroupRef.current.rotation.x = Math.sin(elapsed * 0.65) * 0.12
+      artifactGroupRef.current.rotation.y += delta * 0.48
+      artifactGroupRef.current.rotation.x = Math.sin(elapsed * 0.75) * 0.14
+      const breathe = 1 + Math.sin(elapsed * 1.9 + exhibit.position[0]) * 0.035
+      artifactGroupRef.current.scale.setScalar(breathe)
     }
 
-    // Lisibilité progressive de la plaque diégétique à l'approche du visiteur
+    // Lévitation douce et lisibilité optimale du cartel holographique 3D flottant
+    if (cartelMeshRef.current) {
+      cartelMeshRef.current.position.y =
+        1.04 + Math.sin(elapsed * 1.55 + exhibit.position[0] * 0.5) * 0.022
+    }
+
     if (plaqueMatRef.current) {
       _standPos.set(exhibit.position[0], 1.2, exhibit.position[2])
       const dist = state.camera.position.distanceTo(_standPos)
-      const visibility = THREE.MathUtils.clamp(1.25 - (dist - 3.5) / 8.5, 0.35, 0.98)
+      const visibility = THREE.MathUtils.clamp(1.45 - (dist - 5.5) / 16.0, 0.84, 0.99)
       plaqueMatRef.current.opacity = visibility
     }
   })
@@ -326,18 +388,19 @@ export function ExhibitStand({ exhibit }) {
 
   return (
     <group position={exhibit.position} name={`exhibit-stand-${exhibit.id}`}>
-      {/* Collision physique fixe du socle (maillages socle & anneaux instanciés dans MuseumRoom) */}
+      {/* Collision physique fixe du socle (socles & anneaux orbitaux instanciés dans MuseumRoom) */}
       <RigidBody type="fixed" colliders={false} name={`plinth-collider-${exhibit.id}`}>
-        <CylinderCollider args={[0.65, 1.35]} position={[0, 0.65, 0]} />
+        <CylinderCollider args={[0.65, 1.38]} position={[0, 0.65, 0]} />
       </RigidBody>
 
-      {/* Plaque diégétique inclinée orientée vers le visiteur */}
-      {plaqueTexture && (
+      {/* Cartel holographique 3D flottant haute lisibilité devant le socle */}
+      {cartelTexture && (
         <group rotation={[0, exhibit.plaqueRotationY ?? 0, 0]}>
           <mesh
-            geometry={SHARED_PLAQUE_GEO}
-            position={[0, 0.72, 1.15]}
-            rotation={[-0.36, 0, 0]}
+            ref={cartelMeshRef}
+            geometry={SHARED_CARTEL_GEO}
+            position={[0, 1.08, 1.38]}
+            rotation={[-0.22, 0, 0]}
             onClick={handleClick}
             onPointerOver={handlePointerOver}
             onPointerOut={handlePointerOut}
@@ -345,46 +408,47 @@ export function ExhibitStand({ exhibit }) {
           >
             <meshBasicMaterial
               ref={plaqueMatRef}
-              map={plaqueTexture}
+              map={cartelTexture}
               transparent
-              opacity={0.78}
+              opacity={0.94}
+              side={THREE.DoubleSide}
               toneMapped={false}
             />
           </mesh>
         </group>
       )}
 
-      {/* Cône de projection lumineux teinté (géométrie partagée, -4 buffers VRAM) */}
+      {/* Cône de projection lumineux teinté (géométrie partagée, NormalBlending lisible sur marbre clair) */}
       <mesh
         geometry={SHARED_CONE_GEO}
-        position={[0, 1.88, 0]}
+        position={[0, 1.98, 0]}
         raycast={noopRaycast}
         name={`projection-cone-${exhibit.id}`}
       >
         <projectionBeamMaterial
           ref={beamMatRef}
           transparent
-          blending={THREE.AdditiveBlending}
+          blending={THREE.NormalBlending}
           depthWrite={false}
           side={THREE.DoubleSide}
           toneMapped={false}
           uColor={colorObj}
-          uOpacity={0.17}
+          uOpacity={0.2}
         />
       </mesh>
 
-      {/* Éclairage local subtil du projecteur */}
-      <pointLight position={[0, 1.45, 0]} intensity={3.8} distance={6.5} color={exhibit.accentColor} />
+      {/* Halo local coloré sur le socle en marbre clair */}
+      <pointLight position={[0, 1.55, 0]} intensity={3.2} distance={6.0} color={exhibit.accentColor} />
 
-      {/* Artefact en lévitation (<Float> de Drei) */}
+      {/* Artefact holographique agrandi en lévitation (aligné sur le regard 1,65–2,02 m) */}
       <Float
-        speed={2.0}
-        rotationIntensity={0.45}
-        floatIntensity={0.55}
-        floatingRange={[-0.08, 0.14]}
+        speed={2.1}
+        rotationIntensity={0.42}
+        floatIntensity={0.48}
+        floatingRange={[-0.06, 0.1]}
       >
         <group
-          position={[0, 2.08, 0]}
+          position={[0, 1.98, 0]}
           onClick={handleClick}
           onPointerOver={handlePointerOver}
           onPointerOut={handlePointerOut}
