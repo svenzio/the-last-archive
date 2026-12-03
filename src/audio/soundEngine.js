@@ -1,4 +1,24 @@
-// Moteur audio 100 % procédural (Web Audio API pure, 0 € strict, aucun fichier externe)
+// Moteur audio hybride Open Source (vrais fichiers public/audio/*.mp3 via fetch + decodeAudioData
+// + fallback Web Audio API procédural silencieux si un fichier est absent, 0 € strict)
+
+const AUDIO_FILES = {
+  drone: 'cinematic-drone.mp3',
+  typingGlitch: 'typing-glitch.mp3',
+  timeWarp: 'time-warp.mp3',
+  holoOpen: 'holo-open.mp3',
+  footstep: 'footstep.mp3',
+  heartbeatRiser: 'heartbeat-riser.mp3',
+  cinemaBraam: 'cinema-braam.mp3',
+  solarSwell: 'solar-swell.mp3',
+  glassShatter: 'glass-shatter.mp3',
+  awakeningChime: 'awakening-chime.mp3',
+}
+
+function resolveAudioUrl(filename) {
+  const base = import.meta.env?.BASE_URL || './'
+  const normalizedBase = base.endsWith('/') ? base : `${base}/`
+  return `${normalizedBase}audio/${filename}`
+}
 
 class ProceduralSoundEngine {
   constructor() {
@@ -8,8 +28,13 @@ class ProceduralSoundEngine {
     this.muted = false
     this.ambientNodes = []
     this.cinematicNodes = []
+    this.cinematicBusGain = null
     this.cinematicGain = null
+    this.cinematicSessionId = 0
     this.completeTimer = null
+    this.buffers = new Map()
+    this.loadingPromises = new Map()
+    this.preloaded = false
   }
 
   _ensureContext() {
@@ -25,7 +50,101 @@ class ProceduralSoundEngine {
     if (this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {})
     }
+    if (!this.preloaded) {
+      this.preloaded = true
+      this.preloadAudioBuffers()
+    }
     return this.ctx
+  }
+
+  loadBuffer(key) {
+    if (this.buffers.has(key)) return Promise.resolve(this.buffers.get(key))
+    if (this.loadingPromises.has(key)) return this.loadingPromises.get(key)
+
+    const filename = AUDIO_FILES[key]
+    if (!filename || typeof fetch !== 'function') return Promise.resolve(null)
+
+    const ctx = this.ctx
+    if (!ctx) return Promise.resolve(null)
+
+    const promise = fetch(resolveAudioUrl(filename))
+      .then((res) => (res && res.ok ? res.arrayBuffer() : null))
+      .then((arr) => (arr ? ctx.decodeAudioData(arr.slice(0)) : null))
+      .then((decoded) => {
+        if (decoded) {
+          this.buffers.set(key, decoded)
+        }
+        return decoded
+      })
+      .catch(() => null)
+
+    this.loadingPromises.set(key, promise)
+    return promise
+  }
+
+  preloadAudioBuffers() {
+    Object.keys(AUDIO_FILES).forEach((key) => {
+      this.loadBuffer(key)
+    })
+  }
+
+  _ensureCinematicBus() {
+    const ctx = this._ensureContext()
+    if (!ctx || !this.masterGain) return null
+    if (!this.cinematicBusGain) {
+      this.cinematicBusGain = ctx.createGain()
+      this.cinematicBusGain.gain.setValueAtTime(1.0, ctx.currentTime)
+      this.cinematicBusGain.connect(this.masterGain)
+    }
+    return this.cinematicBusGain
+  }
+
+  _playDecodedBuffer(
+    key,
+    { volume = 0.5, loop = false, playbackRate = 1.0, fadeIn = 0.015, trackCinematic = false } = {},
+  ) {
+    const ctx = this._ensureContext()
+    if (!ctx || !this.masterGain) return null
+    const buffer = this.buffers.get(key)
+    if (!buffer) return null
+
+    try {
+      const source = ctx.createBufferSource()
+      source.buffer = buffer
+      source.loop = loop
+      source.playbackRate.setValueAtTime(playbackRate, ctx.currentTime)
+
+      const gain = ctx.createGain()
+      gain.gain.setValueAtTime(0.0001, ctx.currentTime)
+      gain.gain.linearRampToValueAtTime(volume, ctx.currentTime + Math.max(0.008, fadeIn))
+
+      const dest = trackCinematic ? this._ensureCinematicBus() || this.masterGain : this.masterGain
+      source.connect(gain)
+      gain.connect(dest)
+      source.start(ctx.currentTime)
+
+      if (trackCinematic) {
+        this.cinematicNodes.push(source, gain)
+      }
+      return { source, gain }
+    } catch {
+      return null
+    }
+  }
+
+  // Joue un MP3 cinéma immédiatement s'il est décodé, sinon le charge puis le lance si la même session cinéma est toujours active
+  _playCinematicTrack(key, options, fallbackFn) {
+    const played = this._playDecodedBuffer(key, { ...options, trackCinematic: true })
+    if (played) return played
+
+    const sessionAtCall = this.cinematicSessionId
+    this.loadBuffer(key).then((decoded) => {
+      if (decoded && this.cinematicSessionId === sessionAtCall && this.cinematicBusGain) {
+        this._playDecodedBuffer(key, { ...options, trackCinematic: true })
+      }
+    })
+    if (fallbackFn) fallbackFn()
+    return null
   }
 
   start() {
@@ -81,9 +200,17 @@ class ProceduralSoundEngine {
     this.ambientStarted = true
   }
 
-  playTimeWarp() {
+  playTimeWarp(trackCinematic = false) {
     const ctx = this._ensureContext()
     if (!ctx || !this.masterGain) return
+
+    if (trackCinematic) {
+      this._playCinematicTrack('timeWarp', { volume: 0.46, fadeIn: 0.06 })
+      return
+    }
+    if (this._playDecodedBuffer('timeWarp', { volume: 0.44, trackCinematic: false })) {
+      return
+    }
 
     const now = ctx.currentTime
     const duration = 4.9
@@ -147,85 +274,94 @@ class ProceduralSoundEngine {
     const ctx = this._ensureContext()
     if (!ctx || !this.masterGain) return
     this.stopCinematicScore()
+    this.cinematicSessionId += 1
+    const bus = this._ensureCinematicBus()
+    if (!bus) return
 
     const now = ctx.currentTime
-    const scoreGain = ctx.createGain()
-    scoreGain.gain.setValueAtTime(0.0001, now)
-    scoreGain.gain.linearRampToValueAtTime(0.08, now + 1.8)
-    scoreGain.connect(this.masterGain)
+    bus.gain.cancelScheduledValues(now)
+    bus.gain.setValueAtTime(1.0, now)
 
-    // Filtre passe-bas évolutif sur 35 secondes
-    const filter = ctx.createBiquadFilter()
-    filter.type = 'lowpass'
-    filter.Q.setValueAtTime(1.8, now)
-    filter.frequency.setValueAtTime(180, now)
-    filter.frequency.linearRampToValueAtTime(620, now + 18)
-    filter.frequency.linearRampToValueAtTime(360, now + 35)
-    filter.connect(scoreGain)
-
-    // LFO lent d'oscillation atmosphérique
-    const lfo = ctx.createOscillator()
-    const lfoGain = ctx.createGain()
-    lfo.type = 'sine'
-    lfo.frequency.setValueAtTime(0.14, now)
-    lfoGain.gain.setValueAtTime(42, now)
-    lfo.connect(lfoGain)
-    lfoGain.connect(filter.frequency)
-    lfo.start(now)
-
-    // Nappe cinématique évolutive (Ré1 + La1 + Mi2 + Fa#2 doux)
-    const chord = [
-      { type: 'sine', freq: 73.42, gain: 0.48 },
-      { type: 'triangle', freq: 110.0, gain: 0.25 },
-      { type: 'sawtooth', freq: 146.83, gain: 0.12 },
-      { type: 'sine', freq: 220.0, gain: 0.16 },
-    ]
-
-    const created = [lfo, lfoGain, filter, scoreGain]
-    chord.forEach(({ type, freq, gain }) => {
-      const osc = ctx.createOscillator()
-      const g = ctx.createGain()
-      osc.type = type
-      osc.frequency.setValueAtTime(freq, now)
-      g.gain.setValueAtTime(gain, now)
-      osc.connect(g)
-      g.connect(filter)
-      osc.start(now)
-      created.push(osc, g)
+    const played = this._playDecodedBuffer('drone', {
+      volume: 0.3,
+      loop: true,
+      fadeIn: 0.85,
+      trackCinematic: true,
     })
+    if (played) {
+      this.cinematicGain = played.gain
+      return
+    }
 
-    this.cinematicGain = scoreGain
-    this.cinematicNodes = created
+    // Si le drone MP3 est encore en cours de décodage, lance-le dès qu'il arrive
+    const sessionAtCall = this.cinematicSessionId
+    this.loadBuffer('drone').then((decoded) => {
+      if (decoded && this.cinematicSessionId === sessionAtCall && !this.cinematicGain) {
+        const late = this._playDecodedBuffer('drone', {
+          volume: 0.3,
+          loop: true,
+          fadeIn: 0.85,
+          trackCinematic: true,
+        })
+        if (late) this.cinematicGain = late.gain
+      }
+    })
+  }
+
+  duckCinematicDrone(targetVolume = 0.14, rampSec = 0.9) {
+    if (!this.ctx || !this.cinematicGain) return
+    const now = this.ctx.currentTime
+    try {
+      this.cinematicGain.gain.cancelScheduledValues(now)
+      this.cinematicGain.gain.setValueAtTime(Math.max(0.0001, this.cinematicGain.gain.value), now)
+      this.cinematicGain.gain.linearRampToValueAtTime(
+        Math.max(0.0001, targetVolume),
+        now + Math.max(0.05, rampSec),
+      )
+    } catch {
+      // Ignore
+    }
   }
 
   stopCinematicScore() {
-    if (!this.ctx || this.cinematicNodes.length === 0) return
+    this.cinematicSessionId += 1
+    if (!this.ctx) return
     const now = this.ctx.currentTime
     const nodesToStop = this.cinematicNodes
-    const gainNode = this.cinematicGain
+    const busNode = this.cinematicBusGain
     this.cinematicNodes = []
     this.cinematicGain = null
+    this.cinematicBusGain = null
 
-    if (gainNode) {
+    if (busNode) {
       try {
-        gainNode.gain.cancelScheduledValues(now)
-        gainNode.gain.setValueAtTime(Math.max(0.0001, gainNode.gain.value), now)
-        gainNode.gain.linearRampToValueAtTime(0.0001, now + 0.45)
+        busNode.gain.cancelScheduledValues(now)
+        busNode.gain.setValueAtTime(Math.max(0.0001, busNode.gain.value), now)
+        busNode.gain.linearRampToValueAtTime(0.0001, now + 0.28)
       } catch {
         // Ignore
       }
     }
 
-    setTimeout(() => {
-      nodesToStop.forEach((node) => {
-        try {
-          if (typeof node.stop === 'function') node.stop()
-          if (typeof node.disconnect === 'function') node.disconnect()
-        } catch {
-          // Ignore already stopped
+    if (nodesToStop.length > 0 || busNode) {
+      setTimeout(() => {
+        nodesToStop.forEach((node) => {
+          try {
+            if (typeof node.stop === 'function') node.stop()
+            if (typeof node.disconnect === 'function') node.disconnect()
+          } catch {
+            // Ignore already stopped
+          }
+        })
+        if (busNode) {
+          try {
+            busNode.disconnect()
+          } catch {
+            // Ignore
+          }
         }
-      })
-    }, 520)
+      }, 340)
+    }
   }
 
   playActTransition() {
@@ -438,9 +574,79 @@ class ProceduralSoundEngine {
     this.masterGain.gain.linearRampToValueAtTime(this.muted ? 0.0 : 1.0, now + 0.18)
   }
 
+  // Son cinéma Acte I : frappe terminal + surcharge + fissure écran (typing-glitch.mp3)
+  playTypingGlitch() {
+    this._playCinematicTrack('typingGlitch', { volume: 0.42, fadeIn: 0.05 }, () => {
+      this.playPrologueTick()
+    })
+  }
+
+  // Son cinéma Acte I : battement de cœur accélérant + montée de tension (heartbeat-riser.mp3)
+  playHeartbeatRiser() {
+    this._playCinematicTrack('heartbeatRiser', { volume: 0.44, fadeIn: 0.35 })
+  }
+
+  // Son cinéma Acte II & V : impact grave façon Interstellar / Inception (cinema-braam.mp3)
+  playCinemaBraam(volume = 0.54) {
+    this._playCinematicTrack('cinemaBraam', { volume, fadeIn: 0.01 }, () => {
+      this.playChronoShift('2026')
+    })
+  }
+
+  // Son cinéma Acte IV : nappe harmonique lumineuse de l'Âge d'Or 2046 (solar-swell.mp3)
+  playSolarSwell() {
+    this._playCinematicTrack('solarSwell', { volume: 0.48, fadeIn: 0.75 }, () => {
+      this.playEpilogueChord()
+    })
+  }
+
+  // Son cinéma Acte V : brisure cristalline + inversion temporelle (glass-shatter.mp3)
+  playGlassShatter() {
+    this._playCinematicTrack('glassShatter', { volume: 0.52, fadeIn: 0.01 }, () => {
+      this.playChronoShift('2026')
+    })
+  }
+
+  // Son cinéma Acte VI : accord cristallin + souffle de réveil à l'ouverture des paupières (awakening-chime.mp3)
+  playAwakeningChime() {
+    this._playCinematicTrack('awakeningChime', { volume: 0.5, fadeIn: 0.25 }, () => {
+      this.playOpenArchive()
+    })
+  }
+
+  // Bruit de pas réaliste sur marbre synchronisé au cycle de marche (pitch 0.92–1.08)
+  playFootstep() {
+    const ctx = this._ensureContext()
+    if (!ctx || !this.masterGain || this.muted) return
+
+    const pitch = 0.92 + Math.random() * 0.16
+    if (this._playDecodedBuffer('footstep', { volume: 0.24, playbackRate: pitch })) {
+      return
+    }
+
+    // Fallback Web Audio : impact feutré sur marbre clair
+    const now = ctx.currentTime
+    const osc = ctx.createOscillator()
+    const env = ctx.createGain()
+    osc.type = 'sine'
+    osc.frequency.setValueAtTime(108 * pitch, now)
+    osc.frequency.exponentialRampToValueAtTime(46 * pitch, now + 0.085)
+    env.gain.setValueAtTime(0.0001, now)
+    env.gain.linearRampToValueAtTime(0.055, now + 0.006)
+    env.gain.exponentialRampToValueAtTime(0.0001, now + 0.1)
+    osc.connect(env)
+    env.connect(this.masterGain)
+    osc.start(now)
+    osc.stop(now + 0.11)
+  }
+
   playOpenArchive() {
     const ctx = this._ensureContext()
     if (!ctx || !this.masterGain) return
+
+    if (this._playDecodedBuffer('holoOpen', { volume: 0.38 })) {
+      return
+    }
 
     const now = ctx.currentTime
     const filter = ctx.createBiquadFilter()

@@ -1,11 +1,28 @@
-const CACHE_NAME = 'the-last-archive-v1'
-const CORE_ASSETS = ['./', './index.html', './favicon.svg', './manifest.webmanifest']
+const CACHE_NAME = 'the-last-archive-v3'
+const CORE_ASSETS = [
+  './',
+  './index.html',
+  './favicon.svg',
+  './manifest.webmanifest',
+  './audio/cinematic-drone.mp3',
+  './audio/typing-glitch.mp3',
+  './audio/time-warp.mp3',
+  './audio/holo-open.mp3',
+  './audio/footstep.mp3',
+  './audio/heartbeat-riser.mp3',
+  './audio/cinema-braam.mp3',
+  './audio/solar-swell.mp3',
+  './audio/glass-shatter.mp3',
+  './audio/awakening-chime.mp3',
+]
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) => cache.addAll(CORE_ASSETS))
+      .then((cache) =>
+        Promise.allSettled(CORE_ASSETS.map((asset) => cache.add(asset).catch(() => {}))),
+      )
       .catch(() => {}),
   )
   self.skipWaiting()
@@ -31,6 +48,27 @@ self.addEventListener('fetch', (event) => {
     url.pathname.startsWith('/@') ||
     url.pathname.includes('__vite')
   ) {
+    return
+  }
+
+  // Stratégie Cache-First dédiée aux fichiers audio MP3 pour lecture instantanée 100 % hors-ligne
+  const isAudioAsset = url.pathname.includes('/audio/') && url.pathname.endsWith('.mp3')
+  if (isAudioAsset) {
+    event.respondWith(
+      caches.match(request).then(
+        (cached) =>
+          cached ||
+          fetch(request)
+            .then((response) => {
+              if (response && response.ok && response.type === 'basic') {
+                const copy = response.clone()
+                caches.open(CACHE_NAME).then((cache) => cache.put(request, copy))
+              }
+              return response
+            })
+            .catch(() => new Response(null, { status: 404 })),
+      ),
+    )
     return
   }
 

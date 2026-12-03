@@ -3,7 +3,8 @@ import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import { CapsuleCollider, RigidBody } from '@react-three/rapier'
 import { useArchiveStore } from '../../store/useArchiveStore'
-import { CINEMATIC_TOTAL_DURATION, PROLOGUE_DURATION } from '../../data/cinematicActs'
+import { CINEMATIC_TOTAL_DURATION, WAKEUP_START_SEC } from '../../data/cinematicActs'
+import { soundEngine } from '../../audio/soundEngine'
 import { PlayerBody } from './PlayerBody'
 
 const MOVE_SPEED = 4.6
@@ -20,57 +21,9 @@ const MAX_PITCH = 1.35 // ~±77° : empêche tout retournement / gimbal lock
 const MAX_POINTER_DELTA = 120 // Ignore les pics aberrants du Pointer Lock Chromium
 const INTERACT_DISTANCE = 10
 
-// Trajectoire courbe 4 actes (35 s) pré-allouée hors boucle (zéro allocation par frame)
-// Acte I (0-8s) : sous la verrière étoilée
-const ACT1_POS = new THREE.CatmullRomCurve3([
-  new THREE.Vector3(0, 5.25, -4.4),
-  new THREE.Vector3(4.6, 4.75, -1.6),
-  new THREE.Vector3(5.6, 4.1, 2.2),
-])
-const ACT1_LOOK = new THREE.CatmullRomCurve3([
-  new THREE.Vector3(0, 1.4, 0.5),
-  new THREE.Vector3(0, 1.6, 0),
-])
-
-// Acte II (8-18s) : travelling rasant au-dessus des 5 socles 2006-2046
-const ACT2_POS = new THREE.CatmullRomCurve3([
-  new THREE.Vector3(5.6, 4.1, 2.2),
-  new THREE.Vector3(3.6, 2.45, -3.4),
-  new THREE.Vector3(-3.6, 2.45, -3.4),
-  new THREE.Vector3(-4.2, 2.45, 3.0),
-])
-const ACT2_LOOK = new THREE.CatmullRomCurve3([
-  new THREE.Vector3(0, 1.85, 0),
-  new THREE.Vector3(-3.0, 1.75, -3.0),
-  new THREE.Vector3(0, 1.75, -1.5),
-])
-
-// Acte III (18-27s) : zoom lent vers le Portail Nord et les conduits au sol
-const ACT3_POS = new THREE.CatmullRomCurve3([
-  new THREE.Vector3(-4.2, 2.45, 3.0),
-  new THREE.Vector3(-1.3, 2.05, -2.5),
-  new THREE.Vector3(0, 1.9, -5.6),
-  new THREE.Vector3(0, 2.15, -2.6),
-])
-const ACT3_LOOK = new THREE.CatmullRomCurve3([
-  new THREE.Vector3(0, 1.6, -6.0),
-  new THREE.Vector3(0, 1.95, -10.2),
-  new THREE.Vector3(0, 1.85, -10.2),
-])
-
-// Acte IV (27-35s) : orbite autour du corps 3D de l'Archiviste puis plongée dans ses yeux (1,65 m)
-const ACT4_POS = new THREE.CatmullRomCurve3([
-  new THREE.Vector3(0, 2.15, -2.6),
-  new THREE.Vector3(2.3, 1.85, 6.1),
-  new THREE.Vector3(1.5, 1.72, 9.1),
-  new THREE.Vector3(0, 1.65, 8.2),
-])
-const ACT4_LOOK = new THREE.CatmullRomCurve3([
-  new THREE.Vector3(0, 1.35, 8.2),
-  new THREE.Vector3(0, 1.5, 8.2),
-  new THREE.Vector3(0, 1.62, 3.5),
-  new THREE.Vector3(0, 1.65, 0),
-])
+// Point de vue architectural d'arrière-plan sur l'écran d'accueil avant d'entrer
+const INTRO_BACKDROP_POS = new THREE.Vector3(0, 4.4, -3.2)
+const INTRO_BACKDROP_LOOK = new THREE.Vector3(0, 1.5, 1.0)
 
 // Vecteurs réutilisés hors boucle (zéro allocation par frame)
 const _forward = new THREE.Vector3()
@@ -78,12 +31,10 @@ const _right = new THREE.Vector3()
 const _moveDir = new THREE.Vector3()
 const _raycaster = new THREE.Raycaster()
 const _centerNdc = new THREE.Vector2(0, 0)
-const _cinPos = new THREE.Vector3()
-const _cinLook = new THREE.Vector3()
-const _smoothedLook = new THREE.Vector3(0, 1.4, 0.5)
 
-function easeInOut(t) {
-  return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2
+function smoothstep(e0, e1, x) {
+  const u = THREE.MathUtils.clamp((x - e0) / (e1 - e0), 0, 1)
+  return u * u * (3 - 2 * u)
 }
 
 export function PlayerController() {
@@ -91,9 +42,9 @@ export function PlayerController() {
   const bodySyncRef = useRef(null)
   const yawRef = useRef(0)
   const pitchRef = useRef(0)
-  const cinematicTimeRef = useRef(0)
   const bobPhaseRef = useRef(0)
   const bobAmountRef = useRef(0)
+  const footstepTimerRef = useRef(0.34)
   const appliedTeleportIdRef = useRef(null)
   const pendingTeleportRef = useRef(null)
   const portalCooldownUntilRef = useRef(0)
@@ -107,7 +58,7 @@ export function PlayerController() {
     yaw: 0,
     pitch: 0,
     speed: 0,
-    cinematicSec: 0,
+    wakeUpProgress: 0,
     interactAt: 0,
     chronoShiftAt: 0,
     eraMode: '2046',
@@ -148,38 +99,43 @@ export function PlayerController() {
     camera.rotation.order = 'YXZ'
   }, [getThree])
 
-  // Positionne la caméra haut sous la verrière étoilée (FOV 78°) avant la cinématique
+  // Positionne la caméra haut sous la verrière étoilée (FOV 74°) avant d'entrer
   useEffect(() => {
     if (!hasEntered) {
       const { camera } = getThree()
       camera.rotation.order = 'YXZ'
-      camera.fov = 78
+      camera.fov = 74
       camera.updateProjectionMatrix()
-      ACT1_POS.getPoint(0, _cinPos)
-      ACT1_LOOK.getPoint(0, _cinLook)
-      _smoothedLook.copy(_cinLook)
-      camera.position.copy(_cinPos)
-      camera.lookAt(_cinLook)
+      camera.position.copy(INTRO_BACKDROP_POS)
+      camera.lookAt(INTRO_BACKDROP_LOOK)
     }
   }, [hasEntered, getThree])
 
-  // Réinitialise la cinématique au départ et aligne proprement yaw/pitch/FOV à l'arrivée
+  // Prépare la caméra dans les yeux de l'Archiviste pour le réveil (Scène 4) et la sortie sans coupure
   useEffect(() => {
     const { camera } = getThree()
     if (isCinematicPlaying) {
-      cinematicTimeRef.current = 0
-      ACT1_POS.getPoint(0, _cinPos)
-      ACT1_LOOK.getPoint(0, _cinLook)
-      _smoothedLook.copy(_cinLook)
-      camera.position.copy(_cinPos)
-      camera.lookAt(_cinLook)
-      camera.fov = 78
+      yawRef.current = 0
+      pitchRef.current = 0
+      camera.rotation.order = 'YXZ'
+      camera.rotation.set(-0.14, 0, 0)
+      camera.fov = 66
       camera.updateProjectionMatrix()
+
+      const body = bodyRef.current
+      if (body) {
+        const tr = body.translation()
+        camera.position.set(tr.x, tr.y + EYE_OFFSET_Y, tr.z)
+      } else {
+        camera.position.set(0, 1.65, 8.2)
+      }
+
       playerMotionRef.current.x = 0
       playerMotionRef.current.z = 8.2
       playerMotionRef.current.yaw = 0
+      playerMotionRef.current.pitch = -0.14
       playerMotionRef.current.speed = 0
-      playerMotionRef.current.cinematicSec = 0
+      playerMotionRef.current.wakeUpProgress = 0
     } else if (hasEntered) {
       yawRef.current = 0
       pitchRef.current = 0
@@ -187,6 +143,7 @@ export function PlayerController() {
       camera.rotation.set(0, 0, 0)
       camera.fov = DEFAULT_FOV
       camera.updateProjectionMatrix()
+      playerMotionRef.current.wakeUpProgress = 0
 
       const body = bodyRef.current
       if (body) {
@@ -619,61 +576,58 @@ export function PlayerController() {
       return
     }
 
-    // Phase 2 : Prologue 6 s + Cinématique multi-actes 35 s (zéro setState par frame)
+    // Phase 2 : Cinématique cinéma 4 scènes (24 s) — Scènes 1-3 en 2D, Scène 4 réveil 3D direct dans le musée
     if (cinematic) {
       if (body) {
         const vel = body.linvel()
         body.setLinvel({ x: 0, y: vel.y, z: 0 }, true)
       }
 
-      cinematicTimeRef.current = Math.min(cinematicTimeRef.current + dt, CINEMATIC_TOTAL_DURATION)
-      const sec = cinematicTimeRef.current
-      const flySec = Math.max(0, sec - PROLOGUE_DURATION)
-      playerMotionRef.current.cinematicSec = flySec
-      playerMotionRef.current.x = 0
-      playerMotionRef.current.z = 8.2
-      playerMotionRef.current.floorY = 0
-      playerMotionRef.current.yaw = 0
-      playerMotionRef.current.pitch = 0
-      playerMotionRef.current.speed = 0
+      const sec = Math.max(0, (performance.now() - state.cinematicStartedAt) / 1000)
+      const wakeUpProgress = THREE.MathUtils.clamp(
+        (sec - WAKEUP_START_SEC) / (CINEMATIC_TOTAL_DURATION - WAKEUP_START_SEC),
+        0,
+        1,
+      )
 
-      let targetFov = DEFAULT_FOV
-      if (flySec < 8) {
-        const u = easeInOut(flySec / 8)
-        ACT1_POS.getPoint(u, _cinPos)
-        ACT1_LOOK.getPoint(u, _cinLook)
-        targetFov = THREE.MathUtils.lerp(78, 68, u)
-      } else if (flySec < 18) {
-        const u = easeInOut((flySec - 8) / 10)
-        ACT2_POS.getPoint(u, _cinPos)
-        ACT2_LOOK.getPoint(u, _cinLook)
-        targetFov = THREE.MathUtils.lerp(68, 56, u)
-      } else if (flySec < 27) {
-        const u = easeInOut((flySec - 18) / 9)
-        ACT3_POS.getPoint(u, _cinPos)
-        ACT3_LOOK.getPoint(u, _cinLook)
-        targetFov = THREE.MathUtils.lerp(56, 52, u)
-      } else {
-        const u = easeInOut((flySec - 27) / 8)
-        ACT4_POS.getPoint(u, _cinPos)
-        ACT4_LOOK.getPoint(u, _cinLook)
-        targetFov = THREE.MathUtils.lerp(52, DEFAULT_FOV, u)
-      }
+      const tr = body ? body.translation() : null
+      const camX = tr ? tr.x : 0
+      const camY = tr ? tr.y + EYE_OFFSET_Y : 1.65
+      const camZ = tr ? tr.z : 8.2
 
-      const smoothAlpha = 1 - Math.exp(-5.5 * dt)
-      camera.position.lerp(_cinPos, smoothAlpha)
-      _smoothedLook.lerp(_cinLook, smoothAlpha)
-      camera.lookAt(_smoothedLook)
+      // Redressement organique de la tête et mise au point FOV pendant l'ouverture des paupières (19 -> 24 s)
+      const settle = smoothstep(0.06, 0.88, wakeUpProgress)
+      const wakePitch =
+        wakeUpProgress > 0
+          ? -0.14 * (1 - settle) + Math.sin(wakeUpProgress * Math.PI) * 0.032
+          : -0.14
+      const wakeYaw = wakeUpProgress > 0 ? -0.075 * Math.sin(wakeUpProgress * Math.PI) : 0
+      const targetFov = THREE.MathUtils.lerp(66, DEFAULT_FOV, settle)
+
+      camera.position.set(camX, camY, camZ)
+      camera.rotation.order = 'YXZ'
+      camera.rotation.set(wakePitch, wakeYaw, 0)
 
       if (Math.abs(camera.fov - targetFov) > 0.02) {
-        camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, smoothAlpha)
+        camera.fov = targetFov
         camera.updateProjectionMatrix()
       }
+
+      playerMotionRef.current.x = camX
+      playerMotionRef.current.z = camZ
+      playerMotionRef.current.floorY = tr ? Math.max(0, tr.y - 0.9) : 0
+      playerMotionRef.current.yaw = wakeYaw
+      playerMotionRef.current.pitch = wakePitch
+      playerMotionRef.current.speed = 0
+      playerMotionRef.current.wakeUpProgress = wakeUpProgress
+      playerMotionRef.current.eraMode = state.eraMode
 
       flushBodySync()
 
       if (sec >= CINEMATIC_TOTAL_DURATION) {
-        state.finishCinematic()
+        yawRef.current = 0
+        pitchRef.current = 0
+        state.finishCinematic(false)
       }
       return
     }
@@ -785,9 +739,15 @@ export function PlayerController() {
       horizSpeed = MOVE_SPEED
       bobPhaseRef.current += dt * 9.5
       bobAmountRef.current = THREE.MathUtils.damp(bobAmountRef.current, 1, 7, dt)
+      footstepTimerRef.current += dt
+      if (footstepTimerRef.current >= 0.48) {
+        footstepTimerRef.current = 0
+        soundEngine.playFootstep()
+      }
       body.wakeUp?.()
     } else {
       bobAmountRef.current = THREE.MathUtils.damp(bobAmountRef.current, 0, 8, dt)
+      footstepTimerRef.current = 0.34
     }
 
     const currentVel = body.linvel()

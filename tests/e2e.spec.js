@@ -26,24 +26,96 @@ test.describe('THE LAST ARCHIVE — Parcours critique + Défis FST, myDiL & CGI'
     const canvas = page.locator('#museum-canvas-container canvas').first()
     await expect(canvas).toBeVisible({ timeout: 15_000 })
 
-    // 2. Écran d'accueil -> Prologue Terminal 2026→2046 (6 s) -> Glitch Anomalie -> Espace pour passer
+    // 2. Écran d'accueil -> Court-métrage cinéma 6 actes (55 s) -> Captures des 6 actes + 10 MP3 + skip Espace
     await expect(page.locator('#intro-title')).toHaveText('THE LAST ARCHIVE')
     await page.locator('.intro-enter-btn').click()
 
-    await expect(page.locator('.prologue-overlay')).toBeVisible()
-    await expect(page.locator('.cinematic-act-code')).toHaveText('PROLOGUE · 2026 → 2046')
-    await expect(page.locator('.prologue-terminal__prompt')).toContainText('PROMPT_2026', {
-      timeout: 3_000,
-    })
-    await expect(page.locator('.prologue-anomaly-box')).toContainText(
-      'ANOMALIE DÉTECTÉE — PROJECTION +20 ANS : 2046',
-      { timeout: 5_000 },
-    )
-    await page.screenshot({ path: 'tests/screenshots/prologue-2026.png' })
+    await expect(page.locator('.cinema-intro')).toBeVisible()
+    await expect(page.locator('.cinema-canvas')).toBeVisible()
+    await expect(page.locator('.cinema-timeline__tick')).toHaveCount(6)
+    await expect(page.locator('.cinematic-act-code')).toHaveText('ACTE I / VI')
+    await expect(page.locator('.cinematic-act-title')).toHaveText('LILLE, 3 DÉCEMBRE 2026, 16H39')
 
+    // Acte I (t = 5.6 s) : pluie nocturne sur Lille, bokeh néon, frappe en direct du prompt
+    await page.evaluate(() => {
+      window.__ARCHIVE_STORE__.setState({ cinematicStartedAt: performance.now() - 5600 })
+    })
+    await page.waitForTimeout(320)
+    await page.screenshot({ path: 'tests/screenshots/cinema-act1-lille-2026.png' })
+
+    // Acte II (t = 14.6 s) : singularité du prompt, code 3D, foudre, fissures et trou de ver
+    await page.evaluate(() => {
+      window.__ARCHIVE_STORE__.setState({ cinematicStartedAt: performance.now() - 14600 })
+    })
+    await expect(page.locator('.cinematic-act-code')).toHaveText('ACTE II / VI')
+    await page.waitForTimeout(320)
+    await page.screenshot({ path: 'tests/screenshots/cinema-act2-singularity.png' })
+
+    // Acte III (t = 23.6 s) : corridor temporel 2026->2046, vortex + hologramme géant + compteur
+    await page.evaluate(() => {
+      window.__ARCHIVE_STORE__.setState({ cinematicStartedAt: performance.now() - 23600 })
+    })
+    await expect(page.locator('.cinematic-act-code')).toHaveText('ACTE III / VI')
+    await page.waitForTimeout(320)
+    await page.screenshot({ path: 'tests/screenshots/cinema-act3-corridor.png' })
+
+    // Acte IV (t = 31.2 s) : Âge d'Or de 2046, mégalopole blanche & or, anneaux orbitaux, rayons volumétriques
+    await page.evaluate(() => {
+      window.__ARCHIVE_STORE__.setState({ cinematicStartedAt: performance.now() - 31200 })
+    })
+    await expect(page.locator('.cinematic-act-code')).toHaveText('ACTE IV / VI')
+    await page.waitForTimeout(320)
+    await page.screenshot({ path: 'tests/screenshots/cinema-act4-golden-2046.png' })
+
+    // Acte V (t = 41.2 s) : Rupture mémorielle, 64 éclats de verre en apesanteur + retour 2046->2026
+    await page.evaluate(() => {
+      window.__ARCHIVE_STORE__.setState({ cinematicStartedAt: performance.now() - 41200 })
+    })
+    await expect(page.locator('.cinematic-act-code')).toHaveText('ACTE V / VI')
+    await page.waitForTimeout(320)
+    await page.screenshot({ path: 'tests/screenshots/cinema-act5-rupture.png' })
+
+    // Acte VI (t = 50.8 s) : Réveil dans THE LAST ARCHIVE (paupières + flou + poignet Chrono-Scanner 3D)
+    await page.evaluate(() => {
+      window.__ARCHIVE_STORE__.setState({ cinematicStartedAt: performance.now() - 50800 })
+    })
+    await expect(page.locator('.cinematic-act-code')).toHaveText('ACTE VI / VI')
+    await expect(page.locator('.cinema-intro--wakeup')).toBeVisible()
+    await page.waitForTimeout(420)
+    await page.screenshot({ path: 'tests/screenshots/cinema-act6-awakening.png' })
+
+    // Skip instantané par Espace
     await page.keyboard.press('Space')
-    await expect(page.locator('.prologue-overlay')).toHaveCount(0)
+    await expect(page.locator('.cinema-intro')).toHaveCount(0)
     await expect(page.locator('.cinematic-act-code')).toHaveCount(0)
+    const introSkipped = await page.evaluate(() => window.__ARCHIVE_STORE__.getState().introDone)
+    expect(introSkipped).toBe(true)
+
+    // Vérifie que les 10 pistes audio MP3 Open Source répondent en 200 OK (en parallèle)
+    const audioStatuses = await page.evaluate(async () => {
+      const files = [
+        './audio/cinematic-drone.mp3',
+        './audio/typing-glitch.mp3',
+        './audio/time-warp.mp3',
+        './audio/holo-open.mp3',
+        './audio/footstep.mp3',
+        './audio/heartbeat-riser.mp3',
+        './audio/cinema-braam.mp3',
+        './audio/solar-swell.mp3',
+        './audio/glass-shatter.mp3',
+        './audio/awakening-chime.mp3',
+      ]
+      return Promise.all(
+        files.map(async (url) => {
+          const res = await fetch(url)
+          return { url, status: res.status, size: (await res.arrayBuffer()).byteLength }
+        }),
+      )
+    })
+    for (const item of audioStatuses) {
+      expect(item.status).toBe(200)
+      expect(item.size).toBeGreaterThan(2000)
+    }
 
     // 3. Vérification du correctif caméra + vue corps 3D Full-Body FPS en baissant les yeux
     const camCheck = await page.evaluate(() => {

@@ -533,179 +533,43 @@ dialog.epilogue-dialog {
   flex-wrap: wrap;
 }
 
-/* ---------------- PROLOGUE SCÉNARISÉ 2026 -> 2046 ---------------- */
+/* ---------------- COURT-MÉTRAGE CINÉMA 4 SCÈNES (24 S) ---------------- */
 
-.prologue-overlay {
+.cinema-intro {
   position: fixed;
   inset: 0;
   z-index: 60;
-  pointer-events: auto;
-  background: #060910;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  padding: 20px 32px 32px;
-  transition: opacity 680ms ease, background-color 680ms ease;
+  pointer-events: none;
+  background: #03050a;
 }
 
-.prologue-overlay::before {
-  content: '';
-  position: absolute;
+.cinema-intro--wakeup {
+  background: transparent;
+}
+
+.cinema-blur-veil {
+  position: fixed;
   inset: 0;
+  z-index: 60;
   pointer-events: none;
-  background: repeating-linear-gradient(
-    to bottom,
-    rgba(255, 255, 255, 0.025) 0px,
-    rgba(255, 255, 255, 0.025) 1px,
-    transparent 1px,
-    transparent 4px
-  );
-}
-
-.prologue-overlay--glitch {
-  animation: prologueGlitch 160ms steps(2) 4;
-}
-
-.prologue-overlay--dissolving {
   opacity: 0;
-  background: #dce8f5;
+}
+
+.cinema-canvas {
+  position: fixed;
+  inset: 0;
+  z-index: 61;
+  width: 100%;
+  height: 100%;
+  display: block;
   pointer-events: none;
 }
 
-@keyframes prologueGlitch {
-  0% {
-    transform: translate(0, 0);
-    filter: none;
-  }
-  25% {
-    transform: translate(-3px, 1px);
-    filter: hue-rotate(14deg) contrast(1.12);
-  }
-  50% {
-    transform: translate(3px, -1px);
-    filter: hue-rotate(-14deg) contrast(1.18);
-  }
-  75% {
-    transform: translate(-2px, 0);
-    filter: contrast(1.08);
-  }
-  100% {
-    transform: translate(0, 0);
-    filter: none;
-  }
+.cinema-intro .cinema-intro__chrome {
+  z-index: 64;
 }
 
-.prologue-topbar {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--hairline);
-}
-
-.prologue-terminal {
-  position: relative;
-  z-index: 1;
-  margin: auto;
-  width: min(760px, 100%);
-  padding: 32px 36px;
-  background: rgba(10, 15, 24, 0.94);
-  border: 1px solid var(--hairline-strong);
-  border-top: 2px solid #22d3ee;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.prologue-terminal__meta {
-  margin: 0;
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  letter-spacing: 0.16em;
-  color: var(--ink-muted);
-}
-
-.prologue-terminal__prompt {
-  margin: 0;
-  font-family: var(--font-mono);
-  font-size: clamp(1.02rem, 2.2vw, 1.32rem);
-  line-height: 1.5;
-  color: #e8fbff;
-  min-height: 2.2em;
-}
-
-.prologue-cursor {
-  display: inline-block;
-  width: 10px;
-  height: 1.1em;
-  margin-left: 4px;
-  vertical-align: -0.15em;
-  background: #22d3ee;
-  animation: cursorBlink 720ms steps(2) infinite;
-}
-
-@keyframes cursorBlink {
-  0%,
-  50% {
-    opacity: 1;
-  }
-  51%,
-  100% {
-    opacity: 0;
-  }
-}
-
-.prologue-terminal__analysis {
-  margin: 0;
-  font-family: var(--font-mono);
-  font-size: 0.76rem;
-  letter-spacing: 0.1em;
-  color: #7ce8b8;
-}
-
-.prologue-anomaly-box {
-  padding: 14px 16px;
-  border: 1px solid rgba(230, 162, 69, 0.65);
-  border-left: 3px solid #e6a245;
-  background: rgba(230, 162, 69, 0.1);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.prologue-anomaly-box__title {
-  font-family: var(--font-mono);
-  font-size: 0.84rem;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  color: #ffd58a;
-}
-
-.prologue-anomaly-box__sub {
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  letter-spacing: 0.08em;
-  color: var(--ink-primary);
-}
-
-.prologue-progress-track {
-  width: 100%;
-  height: 2px;
-  margin-top: 4px;
-  background: rgba(237, 231, 220, 0.14);
-  overflow: hidden;
-}
-
-.prologue-progress-fill {
-  height: 100%;
-  background: #22d3ee;
-  transition: width 70ms linear;
-}
-
-/* ---------------- CINÉMATIQUE 4 ACTES (LETTERBOX 2.39:1) ---------------- */
+/* ---------------- CINÉMATIQUE 4 SCÈNES (LETTERBOX 2.39:1) ---------------- */
 
 .cinematic-letterbox {
   position: fixed;
@@ -729,14 +593,24 @@ dialog.epilogue-dialog {
 }
 
 .cinematic-letterbox__bar--top {
-  min-height: 11vh;
-  padding: 16px 32px;
+  min-height: 10.5vh;
+  padding: 14px 32px;
   border-bottom: 1px solid var(--hairline);
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  justify-content: space-between;
   gap: 16px;
   pointer-events: auto;
+}
+
+.cinematic-letterbox__bar--top .cinematic-top-meta {
+  grid-column: 2;
+  justify-content: center;
+}
+
+.cinematic-letterbox__bar--top .cinematic-skip-btn {
+  grid-column: 3;
+  justify-self: end;
 }
 
 .cinematic-letterbox__bar--bottom {
@@ -778,35 +652,97 @@ dialog.epilogue-dialog {
   color: var(--ink-primary);
 }
 
+.cinema-timecode {
+  margin-left: 8px;
+  padding-left: 10px;
+  border-left: 1px solid var(--hairline);
+  color: var(--ink-muted);
+  font-size: 0.66rem;
+  letter-spacing: 0.12em;
+  font-variant-numeric: tabular-nums;
+}
+
 .cinematic-sub-wrap {
-  width: min(860px, 100%);
+  width: min(880px, 100%);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   text-align: center;
 }
 
 .cinematic-bar__subtitle {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 0.96rem;
-  line-height: 1.5;
+  font-size: 0.94rem;
+  line-height: 1.48;
   letter-spacing: 0.02em;
   color: var(--ink-primary);
 }
 
-.cinematic-progress-track {
+.cinema-timeline {
   width: 100%;
-  height: 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.cinematic-progress-track {
+  position: relative;
+  width: 100%;
+  height: 3px;
   background: rgba(237, 231, 220, 0.14);
-  overflow: hidden;
 }
 
 .cinematic-progress-fill {
   height: 100%;
   background: var(--accent);
-  transition: width 200ms linear;
+  transition: width 120ms linear;
+}
+
+.cinema-timeline__tick {
+  position: absolute;
+  top: -3px;
+  width: 1px;
+  height: 9px;
+  background: rgba(237, 231, 220, 0.34);
+  transform: translateX(-0.5px);
+}
+
+.cinema-timeline__tick--done {
+  background: rgba(217, 160, 91, 0.85);
+}
+
+.cinema-timeline__tick--active {
+  width: 2px;
+  height: 11px;
+  top: -4px;
+  background: #67e8f9;
+}
+
+.cinema-timeline__labels {
+  position: relative;
+  height: 14px;
+  width: 100%;
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.14em;
+  color: var(--ink-muted);
+}
+
+.cinema-timeline__label {
+  position: absolute;
+  top: 0;
+  transform: translateX(-2px);
+}
+
+.cinema-timeline__label--done {
+  color: rgba(217, 160, 91, 0.82);
+}
+
+.cinema-timeline__label--active {
+  color: #67e8f9;
+  font-weight: 600;
 }
 
 .cinematic-skip-btn {

@@ -51,7 +51,6 @@ export const useArchiveStore = create((set, get) => ({
     soundEngine.start()
     soundEngine.setMuted(isMuted)
     narratorEngine.setMuted(isMuted)
-    soundEngine.playTimeWarp()
     soundEngine.startCinematicScore()
     set({
       hasEntered: true,
@@ -67,7 +66,6 @@ export const useArchiveStore = create((set, get) => ({
     soundEngine.start()
     soundEngine.setMuted(isMuted)
     narratorEngine.setMuted(isMuted)
-    soundEngine.playTimeWarp()
     soundEngine.startCinematicScore()
     set((state) => ({
       hasEntered: true,
@@ -88,15 +86,16 @@ export const useArchiveStore = create((set, get) => ({
     }))
   },
 
-  finishCinematic: () => {
+  finishCinematic: (shouldRecenter = true) => {
     narratorEngine.stop()
     soundEngine.stopCinematicScore()
+    const doRecenter = shouldRecenter !== false
     set((state) => ({
       hasEntered: true,
       introDone: true,
       isCinematicPlaying: false,
       cinematicFadeOut: true,
-      recenterNonce: state.recenterNonce + 1,
+      recenterNonce: doRecenter ? state.recenterNonce + 1 : state.recenterNonce,
     }))
     setTimeout(() => {
       set({ cinematicFadeOut: false })
@@ -318,7 +317,6 @@ export const useArchiveStore = create((set, get) => ({
       isIotOpen: false,
       isCasinoOpen: false,
       isLasergameOpen: false,
-      isForgeOpen: false,
     })
   },
 

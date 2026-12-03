@@ -1,56 +1,66 @@
-export const PROLOGUE_DURATION = 6.0
-export const CINEMATIC_TOTAL_DURATION = 41.0
-
-export const PROLOGUE_PROMPT_TEXT = '> PROMPT_2026: "Montre-moi l\'avenir de l\'Humanité..."'
-export const PROLOGUE_ANALYSIS_TEXT = '> INDEXATION TEMPORELLE [2006 — 2046] · 5 PERCÉES CLÉS IDENTIFIÉES'
-export const PROLOGUE_ANOMALY_TITLE = 'ANOMALIE DÉTECTÉE — PROJECTION +20 ANS : 2046'
-export const PROLOGUE_ANOMALY_SUB =
-  "OUVERTURE DE L'ARCHIVE LUMINEUSE · VOS SOUVENIRS DU FUTUR S'EFFACENT (STABILITÉ : 20 %)"
+export const CINEMATIC_TOTAL_DURATION = 55.0
+export const WAKEUP_START_SEC = 47.0
 
 export const CINEMATIC_ACTS = [
   {
     index: 0,
-    code: 'ACTE I / IV',
-    title: 'LA FAILLE 2026 → 2046',
-    start: PROLOGUE_DURATION,
-    end: PROLOGUE_DURATION + 8,
+    roman: 'I',
+    code: 'ACTE I / VI',
+    title: 'LILLE, 3 DÉCEMBRE 2026, 16H39',
+    start: 0.0,
+    end: 9.0,
     subtitle:
-      "PROJECTION +20 ANS : 2026 → 2046 — Un prompt inconnu vous a transporté sous la verrière du Musée des Réussites de l'Humanité. Vos souvenirs commencent déjà à s'effacer.",
-    voiceover:
-      "Projection temporelle, deux mille vingt-six vers deux mille quarante-six. Un prompt inconnu vous a conduit sous la verrière du Musée des Réussites de l'Humanité. Vos souvenirs du futur commencent déjà à s'effacer.",
+      "Lille, 3 décembre 2026, 16h39. La pluie bat les vitres du laboratoire de la Nuit de l'Info. Un ultime prompt est envoyé au terminal…",
   },
   {
     index: 1,
-    code: 'ACTE II / IV',
-    title: 'LES RÉUSSITES 2006–2046',
-    start: PROLOGUE_DURATION + 8,
-    end: PROLOGUE_DURATION + 18,
+    roman: 'II',
+    code: 'ACTE II / VI',
+    title: 'LA SINGULARITÉ DU PROMPT',
+    start: 9.0,
+    end: 17.0,
     subtitle:
-      "De CRISPR-Cas9 aux vaccins à ARNm, de l'IA frugale à la fusion compacte et aux bio-matériaux vivants : cinq avancées majeures attendent votre restauration.",
-    voiceover:
-      "De CRISPR-Cas9 aux vaccins à ARN messager, de l'intelligence artificielle frugale à la fusion compacte et aux bio-matériaux auto-cicatrisants. Cinq réussites décisives de deux mille six à deux mille quarante-six attendent votre restauration.",
+      "Le terminal s'emballe. Le code s'arrache de l'écran en trois dimensions, la foudre fissure le verre et un trou de ver aspire la caméra.",
   },
   {
     index: 2,
-    code: 'ACTE III / IV',
-    title: "L'EFFACEMENT",
-    start: PROLOGUE_DURATION + 18,
-    end: PROLOGUE_DURATION + 27,
+    roman: 'III',
+    code: 'ACTE III / VI',
+    title: 'LE CORRIDOR TEMPOREL 2026 → 2046',
+    start: 17.0,
+    end: 27.0,
     subtitle:
-      'Stabilité mémorielle initiale : 20 %. Le Portail Nord reste scellé : chaque archive restaurée rallumera son conduit énergétique jusqu’au Sanctuaire de Synthèse.',
-    voiceover:
-      "Votre stabilité mémorielle chute à vingt pour cent. Tant que le Portail Nord demeure scellé, le Sanctuaire reste inaccessible. Chaque archive restaurée rallumera son conduit lumineux vers la synthèse finale.",
+      "Vingt années défilent dans le vortex : ADN, ARNm, IA frugale, fusion compacte et bio-architecture surgissent dans un torrent de lumière.",
   },
   {
     index: 3,
-    code: 'ACTE IV / IV',
-    title: 'LE RÉVEIL',
-    start: PROLOGUE_DURATION + 27,
+    roman: 'IV',
+    code: 'ACTE IV / VI',
+    title: "L'ÂGE D'OR DE 2046",
+    start: 27.0,
+    end: 38.0,
+    subtitle:
+      "2046 — L'Humanité a trouvé la voie. Une mégalopole solaire et végétale rayonne sous ses anneaux orbitaux, réconciliant science et vivant.",
+  },
+  {
+    index: 4,
+    roman: 'V',
+    code: 'ACTE V / VI',
+    title: 'LA RUPTURE MÉMORIELLE',
+    start: 38.0,
+    end: 47.0,
+    subtitle:
+      'Anomalie instable : le ciel de 2046 se fige et se pulvérise en soixante éclats de verre. Le retour forcé vers 2026 efface vos souvenirs.',
+  },
+  {
+    index: 5,
+    roman: 'VI',
+    code: 'ACTE VI / VI',
+    title: 'LE RÉVEIL DANS THE LAST ARCHIVE',
+    start: 47.0,
     end: CINEMATIC_TOTAL_DURATION,
     subtitle:
-      "Synchronisation de l'Archiviste terminée — explorez la galerie, utilisez votre Chrono-Scanner et restaurez les 5 innovations clés.",
-    voiceover:
-      "Synchronisation de l'Archiviste terminée. Explorez la galerie lumineuse et restaurez les cinq innovations clés de l'Humanité.",
+      "Vos paupières s'ouvrent sous la verrière lumineuse. Le Chrono-Scanner s'initialise : restaurez les cinq percées avant qu'elles ne s'effacent.",
   },
 ]
 
