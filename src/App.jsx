@@ -11,6 +11,11 @@ import { ArchiveModal } from './components/exhibits/ArchiveModal'
 import { IntroOverlay } from './components/ui/IntroOverlay'
 import { ArchiveIndex } from './components/ui/ArchiveIndex'
 import { EpilogueModal } from './components/ui/EpilogueModal'
+import { FrugalAssistant } from './components/ui/FrugalAssistant'
+import { IotTwinPanel } from './components/ui/IotTwinPanel'
+import { CasinoTableModal } from './components/ui/CasinoTableModal'
+import { LasergameModal } from './components/ui/LasergameModal'
+import { NotFoundOverlay } from './components/ui/NotFoundOverlay'
 import { EXHIBITS } from './data/exhibitData'
 
 export default function App() {
@@ -46,6 +51,11 @@ export default function App() {
       <ArchiveModal />
       <ArchiveIndex />
       <EpilogueModal />
+      <FrugalAssistant />
+      <IotTwinPanel />
+      <CasinoTableModal />
+      <LasergameModal />
+      <NotFoundOverlay />
     </main>
   )
 }

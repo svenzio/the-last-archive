@@ -1,0 +1,17 @@
+{
+  "name": "THE LAST ARCHIVE — Musée 3D (2006–2046)",
+  "short_name": "Last Archive",
+  "description": "Musée futuriste 3D des réussites de l'Humanité (2006–2046) — Nuit de l'Info 2026 (Équipe RIP Tiago).",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#05070e",
+  "theme_color": "#05070e",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

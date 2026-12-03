@@ -12,6 +12,7 @@ export function ArchiveIndex() {
   const setIndexOpen = useArchiveStore((state) => state.setIndexOpen)
   const selectExhibit = useArchiveStore((state) => state.selectExhibit)
   const requestRecenter = useArchiveStore((state) => state.requestRecenter)
+  const set404Open = useArchiveStore((state) => state.set404Open)
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -146,13 +147,25 @@ export function ArchiveIndex() {
           </ul>
 
           <footer className="archive-sheet__footer index-footer">
-            <button
-              type="button"
-              className="index-recenter-btn"
-              onClick={requestRecenter}
-            >
-              Se recentrer dans la salle
-            </button>
+            <div className="index-footer__left">
+              <button
+                type="button"
+                className="index-recenter-btn"
+                onClick={requestRecenter}
+              >
+                Se recentrer dans la salle
+              </button>
+              <button
+                type="button"
+                className="index-secret-btn"
+                onClick={() => {
+                  window.location.hash = '#/404'
+                  set404Open(true)
+                }}
+              >
+                Salle 404
+              </button>
+            </div>
 
             <form method="dialog">
               <button type="submit" value="close" className="archive-close-btn" autoFocus>

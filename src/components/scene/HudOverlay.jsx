@@ -4,29 +4,61 @@ import { EXHIBITS } from '../../data/exhibitData'
 
 export function HudOverlay() {
   const hasEntered = useArchiveStore((state) => state.hasEntered)
+  const isCinematicPlaying = useArchiveStore((state) => state.isCinematicPlaying)
   const isMuted = useArchiveStore((state) => state.isMuted)
   const isComplete = useArchiveStore((state) => state.isComplete)
   const isIndexOpen = useArchiveStore((state) => state.isIndexOpen)
   const isEpilogueOpen = useArchiveStore((state) => state.isEpilogueOpen)
+  const isGuideOpen = useArchiveStore((state) => state.isGuideOpen)
+  const isIotOpen = useArchiveStore((state) => state.isIotOpen)
+  const isCasinoOpen = useArchiveStore((state) => state.isCasinoOpen)
+  const isLasergameOpen = useArchiveStore((state) => state.isLasergameOpen)
+  const is404Open = useArchiveStore((state) => state.is404Open)
   const isPointerLocked = useArchiveStore((state) => state.isPointerLocked)
   const hoveredExhibit = useArchiveStore((state) => state.hoveredExhibit)
   const selectedExhibit = useArchiveStore((state) => state.selectedExhibit)
   const discoveredIds = useArchiveStore((state) => state.discoveredIds)
   const toggleMute = useArchiveStore((state) => state.toggleMute)
   const toggleIndex = useArchiveStore((state) => state.toggleIndex)
+  const toggleGuide = useArchiveStore((state) => state.toggleGuide)
+  const toggleIot = useArchiveStore((state) => state.toggleIot)
+  const toggleCasino = useArchiveStore((state) => state.toggleCasino)
+  const toggleLasergame = useArchiveStore((state) => state.toggleLasergame)
 
-  // Raccourcis clavier globaux : M (Son ON/OFF) et Tab (Index rapide jury)
+  // Raccourcis clavier globaux : M (Son), Tab (Index), I (Guide IA), T (IoT), C (Bluff), L (Dédale)
   useEffect(() => {
     const onKeyDown = (event) => {
       const state = useArchiveStore.getState()
-      if (!state.hasEntered) return
+      if (!state.hasEntered || state.isCinematicPlaying || state.is404Open) return
       if (event.metaKey || event.ctrlKey || event.altKey) return
+
+      // Ne jamais intercepter les touches pendant la saisie dans un champ texte
+      const target = event.target
+      if (
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target?.isContentEditable
+      ) {
+        return
+      }
 
       if (event.code === 'KeyM' || event.key === 'm' || event.key === 'M') {
         state.toggleMute()
       } else if (event.code === 'Tab' || event.key === 'Tab') {
         event.preventDefault()
         state.toggleIndex()
+      } else if (event.code === 'KeyI' || event.key === 'i' || event.key === 'I') {
+        event.preventDefault()
+        state.toggleGuide()
+      } else if (event.code === 'KeyT' || event.key === 't' || event.key === 'T') {
+        event.preventDefault()
+        state.toggleIot()
+      } else if (event.code === 'KeyC' || event.key === 'c' || event.key === 'C') {
+        event.preventDefault()
+        state.toggleCasino()
+      } else if (event.code === 'KeyL' || event.key === 'l' || event.key === 'L') {
+        event.preventDefault()
+        state.toggleLasergame()
       }
     }
 
@@ -34,20 +66,35 @@ export function HudOverlay() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
 
-  if (!hasEntered || selectedExhibit || isIndexOpen || isEpilogueOpen) return null
+  if (
+    !hasEntered ||
+    isCinematicPlaying ||
+    selectedExhibit ||
+    isIndexOpen ||
+    isEpilogueOpen ||
+    isGuideOpen ||
+    isIotOpen ||
+    isCasinoOpen ||
+    isLasergameOpen ||
+    is404Open
+  ) {
+    return null
+  }
 
   const totalExhibits = EXHIBITS.length
   const discoveredCount = discoveredIds.length
+  const memoryStability = Math.min(100, 20 + discoveredCount * 16)
+  const memoryTone =
+    memoryStability >= 100
+      ? 'hud-memory__fill--stable'
+      : memoryStability >= 68
+        ? 'hud-memory__fill--recovering'
+        : 'hud-memory__fill--fragile'
   const isHoveredDiscovered = hoveredExhibit ? discoveredIds.includes(hoveredExhibit.id) : false
 
-  const handleAudioClick = (event) => {
+  const stopAnd = (fn) => (event) => {
     event.stopPropagation()
-    toggleMute()
-  }
-
-  const handleIndexClick = (event) => {
-    event.stopPropagation()
-    toggleIndex()
+    fn()
   }
 
   return (
@@ -60,10 +107,30 @@ export function HudOverlay() {
         </div>
       )}
 
-      {/* En-tête archival & progression en haut à droite */}
+      {/* En-tête archival, stabilité mémorielle & accès rapide aux modules en haut à droite */}
       <header className="hud-header">
         <span className="hud-brand">THE LAST ARCHIVE</span>
-        <span className="hud-sector">GALERIE PRINCIPALE · 5 SECTEURS</span>
+        <span className="hud-sector">RÉUSSITES DE L&apos;HUMANITÉ · 2006–2046</span>
+
+        {/* Mécanique "Mémoire qui s'efface" : 20% -> 100% (+16% / archive) */}
+        <div className="hud-memory">
+          <div className="hud-memory__row">
+            <span className="hud-memory__label">STABILITÉ MÉMORIELLE : {memoryStability} %</span>
+          </div>
+          <div
+            className="hud-memory__track"
+            role="progressbar"
+            aria-label="Stabilité mémorielle"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={memoryStability}
+          >
+            <div
+              className={`hud-memory__fill ${memoryTone}`}
+              style={{ width: `${memoryStability}%` }}
+            />
+          </div>
+        </div>
 
         <div className="hud-progress">
           <span className="hud-progress__label">
@@ -85,8 +152,44 @@ export function HudOverlay() {
         <div className="hud-actions">
           <button
             type="button"
+            className="hud-action-btn hud-action-btn--gold"
+            onClick={stopAnd(toggleCasino)}
+            aria-label="Ouvrir Chrono-Bluff 2046 (touche C)"
+          >
+            CHRONO-BLUFF [C]
+          </button>
+
+          <button
+            type="button"
+            className="hud-action-btn hud-action-btn--cyan"
+            onClick={stopAnd(toggleLasergame)}
+            aria-label="Ouvrir le Dédale Temporel Lasergame (touche L)"
+          >
+            DÉDALE [L]
+          </button>
+
+          <button
+            type="button"
             className="hud-action-btn"
-            onClick={handleIndexClick}
+            onClick={stopAnd(toggleGuide)}
+            aria-label="Ouvrir le Guide IA Frugal hors ligne (touche I)"
+          >
+            GUIDE IA [I]
+          </button>
+
+          <button
+            type="button"
+            className="hud-action-btn"
+            onClick={stopAnd(toggleIot)}
+            aria-label="Ouvrir le Jumeau Numérique Chrono-Pulse 2046 (touche T)"
+          >
+            CAPTEUR IoT [T]
+          </button>
+
+          <button
+            type="button"
+            className="hud-action-btn"
+            onClick={stopAnd(toggleIndex)}
             aria-label="Ouvrir l'index des archives (touche Tab)"
           >
             INDEX [TAB]
@@ -95,7 +198,7 @@ export function HudOverlay() {
           <button
             type="button"
             className={`hud-audio-btn ${isMuted ? 'hud-audio-btn--muted' : ''}`}
-            onClick={handleAudioClick}
+            onClick={stopAnd(toggleMute)}
             aria-pressed={!isMuted}
             aria-label={isMuted ? 'Activer le son (touche M)' : 'Couper le son (touche M)'}
           >
@@ -129,7 +232,7 @@ export function HudOverlay() {
         <span className="hud-reticle__dot" />
       </div>
 
-      {/* Invite d'interaction contextuelle lorsqu'une œuvre est visée/survolée */}
+      {/* Invite d'interaction contextuelle lorsqu'une œuvre ou le monolithe est visé/survolé */}
       {hoveredExhibit && (
         <div className="hud-prompt" aria-hidden="true">
           <span className="hud-prompt__key">CLIC / E</span>
@@ -148,12 +251,12 @@ export function HudOverlay() {
               MODE LIBRE — CLIQUEZ SUR LA SCÈNE POUR EXPLORER
             </span>
             <span className="hud-controls__keys">
-              ZQSD / FLÈCHES : DÉPLACEMENT · SOURIS : REGARD · CLIC : ARCHIVE · TAB : INDEX · M : SON
+              ZQSD : MARCHER · CLIC/E : ARCHIVE · C : BLUFF · I : IA · T : IoT · TAB : INDEX
             </span>
           </>
         ) : (
           <span className="hud-controls__keys">
-            ZQSD / FLÈCHES : MARCHER · CLIC / E : CONSULTER · TAB : INDEX · M : SON · ÉCHAP : CURSEUR
+            ZQSD : MARCHER · CLIC/E : CONSULTER · C : BLUFF · I : IA · T : IoT · ÉCHAP : CURSEUR
           </span>
         )}
       </footer>

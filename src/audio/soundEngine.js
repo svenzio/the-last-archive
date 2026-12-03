@@ -79,6 +79,68 @@ class ProceduralSoundEngine {
     this.ambientStarted = true
   }
 
+  playTimeWarp() {
+    const ctx = this._ensureContext()
+    if (!ctx || !this.masterGain) return
+
+    const now = ctx.currentTime
+    const duration = 4.9
+
+    // Filtre passe-bande glissant pour évoquer le saut temporel 2046 -> 2026
+    const filter = ctx.createBiquadFilter()
+    filter.type = 'bandpass'
+    filter.Q.setValueAtTime(3.2, now)
+    filter.frequency.setValueAtTime(1040, now)
+    filter.frequency.exponentialRampToValueAtTime(185, now + duration * 0.85)
+    filter.connect(this.masterGain)
+
+    // Onde grave descendante
+    const subOsc = ctx.createOscillator()
+    const subGain = ctx.createGain()
+    subOsc.type = 'sine'
+    subOsc.frequency.setValueAtTime(154, now)
+    subOsc.frequency.exponentialRampToValueAtTime(55, now + duration)
+
+    subGain.gain.setValueAtTime(0.0001, now)
+    subGain.gain.linearRampToValueAtTime(0.095, now + 0.6)
+    subGain.gain.exponentialRampToValueAtTime(0.0001, now + duration)
+
+    subOsc.connect(subGain)
+    subGain.connect(this.masterGain)
+    subOsc.start(now)
+    subOsc.stop(now + duration + 0.05)
+
+    // Harmonique aérienne traversant le filtre passe-bande
+    const sweepOsc = ctx.createOscillator()
+    const sweepGain = ctx.createGain()
+    sweepOsc.type = 'sawtooth'
+    sweepOsc.frequency.setValueAtTime(440, now)
+    sweepOsc.frequency.exponentialRampToValueAtTime(110, now + duration)
+
+    sweepGain.gain.setValueAtTime(0.0001, now)
+    sweepGain.gain.linearRampToValueAtTime(0.045, now + 0.75)
+    sweepGain.gain.exponentialRampToValueAtTime(0.0001, now + duration)
+
+    sweepOsc.connect(sweepGain)
+    sweepGain.connect(filter)
+    sweepOsc.start(now)
+    sweepOsc.stop(now + duration + 0.05)
+
+    // Impulsion cristalline d'arrivée en 2026
+    const chimeOsc = ctx.createOscillator()
+    const chimeGain = ctx.createGain()
+    const tArrive = now + 4.15
+    chimeOsc.type = 'sine'
+    chimeOsc.frequency.setValueAtTime(659.25, tArrive)
+    chimeGain.gain.setValueAtTime(0.0001, tArrive)
+    chimeGain.gain.linearRampToValueAtTime(0.045, tArrive + 0.05)
+    chimeGain.gain.exponentialRampToValueAtTime(0.0001, tArrive + 0.85)
+    chimeOsc.connect(chimeGain)
+    chimeGain.connect(this.masterGain)
+    chimeOsc.start(tArrive)
+    chimeOsc.stop(tArrive + 0.9)
+  }
+
   setMuted(muted) {
     this.muted = Boolean(muted)
     if (!this.ctx || !this.masterGain) return
@@ -179,6 +241,222 @@ class ProceduralSoundEngine {
       osc.start(t0)
       osc.stop(t0 + 2.56)
     })
+  }
+
+  playChipClick() {
+    const ctx = this._ensureContext()
+    if (!ctx || !this.masterGain) return
+
+    const now = ctx.currentTime
+    // Double impulsion céramique/laiton sobre (clic de jeton sans agressivité)
+    const clicks = [
+      { freq: 2450, delay: 0.0, peak: 0.055, dur: 0.028 },
+      { freq: 3600, delay: 0.018, peak: 0.035, dur: 0.024 },
+    ]
+    clicks.forEach(({ freq, delay, peak, dur }) => {
+      const osc = ctx.createOscillator()
+      const env = ctx.createGain()
+      const t0 = now + delay
+      osc.type = 'triangle'
+      osc.frequency.setValueAtTime(freq, t0)
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.62, t0 + dur)
+      env.gain.setValueAtTime(0.0001, t0)
+      env.gain.linearRampToValueAtTime(peak, t0 + 0.003)
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur)
+      osc.connect(env)
+      env.connect(this.masterGain)
+      osc.start(t0)
+      osc.stop(t0 + dur + 0.01)
+    })
+  }
+
+  playCardFlip() {
+    const ctx = this._ensureContext()
+    if (!ctx || !this.masterGain) return
+
+    const now = ctx.currentTime
+    const dur = 0.11
+
+    // Souffle bref filtré + note douce de révélation de carte holographique
+    const bufferSize = Math.floor(ctx.sampleRate * dur)
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate)
+    const data = buffer.getChannelData(0)
+    for (let i = 0; i < bufferSize; i += 1) {
+      data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize)
+    }
+
+    const noise = ctx.createBufferSource()
+    noise.buffer = buffer
+    const bp = ctx.createBiquadFilter()
+    bp.type = 'bandpass'
+    bp.frequency.setValueAtTime(1600, now)
+    bp.Q.setValueAtTime(2.2, now)
+    const nGain = ctx.createGain()
+    nGain.gain.setValueAtTime(0.0001, now)
+    nGain.gain.linearRampToValueAtTime(0.045, now + 0.02)
+    nGain.gain.exponentialRampToValueAtTime(0.0001, now + dur)
+
+    noise.connect(bp)
+    bp.connect(nGain)
+    nGain.connect(this.masterGain)
+    noise.start(now)
+    noise.stop(now + dur + 0.01)
+
+    const tick = ctx.createOscillator()
+    const tGain = ctx.createGain()
+    tick.type = 'sine'
+    tick.frequency.setValueAtTime(520, now + 0.03)
+    tick.frequency.exponentialRampToValueAtTime(780, now + 0.12)
+    tGain.gain.setValueAtTime(0.0001, now + 0.03)
+    tGain.gain.linearRampToValueAtTime(0.04, now + 0.045)
+    tGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16)
+    tick.connect(tGain)
+    tGain.connect(this.masterGain)
+    tick.start(now + 0.03)
+    tick.stop(now + 0.17)
+  }
+
+  playJackpot() {
+    const ctx = this._ensureContext()
+    if (!ctx || !this.masterGain) return
+
+    const now = ctx.currentTime
+    const filter = ctx.createBiquadFilter()
+    filter.type = 'lowpass'
+    filter.frequency.setValueAtTime(2800, now)
+    filter.connect(this.masterGain)
+
+    // Fanfare harmonique discrète (Ré majeur ascendant, élégante et muséale)
+    const notes = [
+      { freq: 587.33, delay: 0.0, peak: 0.065, dur: 0.34 },
+      { freq: 739.99, delay: 0.075, peak: 0.06, dur: 0.36 },
+      { freq: 880.0, delay: 0.15, peak: 0.065, dur: 0.42 },
+      { freq: 1174.66, delay: 0.23, peak: 0.055, dur: 0.62 },
+    ]
+
+    notes.forEach(({ freq, delay, peak, dur }) => {
+      const osc = ctx.createOscillator()
+      const env = ctx.createGain()
+      const t0 = now + delay
+      osc.type = 'triangle'
+      osc.frequency.setValueAtTime(freq, t0)
+      env.gain.setValueAtTime(0.0001, t0)
+      env.gain.linearRampToValueAtTime(peak, t0 + 0.018)
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur)
+      osc.connect(env)
+      env.connect(filter)
+      osc.start(t0)
+      osc.stop(t0 + dur + 0.02)
+    })
+  }
+
+  playLaserShot() {
+    const ctx = this._ensureContext()
+    if (!ctx || !this.masterGain) return
+
+    const now = ctx.currentTime
+    const dur = 0.11
+
+    const osc = ctx.createOscillator()
+    const filter = ctx.createBiquadFilter()
+    const env = ctx.createGain()
+
+    osc.type = 'sawtooth'
+    osc.frequency.setValueAtTime(1180, now)
+    osc.frequency.exponentialRampToValueAtTime(210, now + dur)
+
+    filter.type = 'bandpass'
+    filter.frequency.setValueAtTime(1400, now)
+    filter.Q.setValueAtTime(2.5, now)
+
+    env.gain.setValueAtTime(0.0001, now)
+    env.gain.linearRampToValueAtTime(0.065, now + 0.008)
+    env.gain.exponentialRampToValueAtTime(0.0001, now + dur)
+
+    osc.connect(filter)
+    filter.connect(env)
+    env.connect(this.masterGain)
+
+    osc.start(now)
+    osc.stop(now + dur + 0.015)
+  }
+
+  playWallBreak() {
+    const ctx = this._ensureContext()
+    if (!ctx || !this.masterGain) return
+
+    const now = ctx.currentTime
+    const dur = 0.19
+
+    // Éclat filtré de mur fissuré + impact grave
+    const bufferSize = Math.floor(ctx.sampleRate * dur)
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate)
+    const data = buffer.getChannelData(0)
+    for (let i = 0; i < bufferSize; i += 1) {
+      data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufferSize, 1.5)
+    }
+
+    const noise = ctx.createBufferSource()
+    noise.buffer = buffer
+    const lp = ctx.createBiquadFilter()
+    lp.type = 'lowpass'
+    lp.frequency.setValueAtTime(1250, now)
+    lp.frequency.exponentialRampToValueAtTime(240, now + dur)
+    const nGain = ctx.createGain()
+    nGain.gain.setValueAtTime(0.085, now)
+    nGain.gain.exponentialRampToValueAtTime(0.0001, now + dur)
+
+    noise.connect(lp)
+    lp.connect(nGain)
+    nGain.connect(this.masterGain)
+    noise.start(now)
+    noise.stop(now + dur + 0.02)
+
+    const thud = ctx.createOscillator()
+    const tGain = ctx.createGain()
+    thud.type = 'sine'
+    thud.frequency.setValueAtTime(118, now)
+    thud.frequency.exponentialRampToValueAtTime(42, now + 0.16)
+    tGain.gain.setValueAtTime(0.09, now)
+    tGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.17)
+    thud.connect(tGain)
+    tGain.connect(this.masterGain)
+    thud.start(now)
+    thud.stop(now + 0.18)
+  }
+
+  playDoorEffect() {
+    const ctx = this._ensureContext()
+    if (!ctx || !this.masterGain) return
+
+    const now = ctx.currentTime
+    const dur = 0.26
+
+    const osc1 = ctx.createOscillator()
+    const osc2 = ctx.createOscillator()
+    const env = ctx.createGain()
+
+    osc1.type = 'triangle'
+    osc1.frequency.setValueAtTime(340, now)
+    osc1.frequency.exponentialRampToValueAtTime(860, now + 0.12)
+    osc1.frequency.exponentialRampToValueAtTime(480, now + dur)
+
+    osc2.type = 'sine'
+    osc2.frequency.setValueAtTime(510, now)
+    osc2.frequency.exponentialRampToValueAtTime(640, now + dur)
+
+    env.gain.setValueAtTime(0.0001, now)
+    env.gain.linearRampToValueAtTime(0.06, now + 0.02)
+    env.gain.exponentialRampToValueAtTime(0.0001, now + dur)
+
+    osc1.connect(env)
+    osc2.connect(env)
+    env.connect(this.masterGain)
+
+    osc1.start(now)
+    osc2.start(now)
+    osc1.stop(now + dur + 0.02)
+    osc2.stop(now + dur + 0.02)
   }
 }
 

@@ -21,6 +21,10 @@ const PLINTH_PROFILE = [
   new THREE.Vector2(0.0, 1.1),
 ]
 const SHARED_PLINTH_GEO = new THREE.LatheGeometry(PLINTH_PROFILE, 32)
+const SHARED_TOP_RING_GEO = new THREE.TorusGeometry(0.91, 0.032, 12, 44)
+const SHARED_BOTTOM_RING_GEO = new THREE.TorusGeometry(1.38, 0.02, 10, 44)
+const SHARED_PLAQUE_GEO = new THREE.PlaneGeometry(0.84, 0.42)
+const SHARED_CONE_GEO = new THREE.CylinderGeometry(0.92, 0.4, 1.54, 32, 1, true)
 const SHARED_PLINTH_MAT = new THREE.MeshStandardMaterial({
   color: '#151b26',
   roughness: 0.48,
@@ -281,12 +285,17 @@ export function ExhibitStand({ exhibit }) {
 
   useFrame((state, delta) => {
     const elapsed = state.clock.elapsedTime
+    const discoveredCount = useArchiveStore.getState().discoveredIds.length
+    const stability = Math.min(1, 0.2 + discoveredCount * 0.16)
+    const instability = 1 - stability
 
     if (primaryMatRef.current) {
       primaryMatRef.current.uTime = elapsed
+      primaryMatRef.current.uGlitchStrength = 0.014 + instability * 0.088
     }
     if (secondaryMatRef.current) {
       secondaryMatRef.current.uTime = elapsed * 1.2
+      secondaryMatRef.current.uGlitchStrength = 0.01 + instability * 0.068
     }
     if (beamMatRef.current) {
       beamMatRef.current.uTime = elapsed
@@ -345,9 +354,8 @@ export function ExhibitStand({ exhibit }) {
       {/* Socle sculpté monobloc (LatheGeometry partagée) */}
       <mesh geometry={SHARED_PLINTH_GEO} material={SHARED_PLINTH_MAT} castShadow receiveShadow />
 
-      {/* Anneau lumineux supérieur (teinte de l'archive -> bascule discrète une fois découverte) */}
-      <mesh position={[0, 1.11, 0]} rotation={[Math.PI / 2, 0, 0]}>
-        <torusGeometry args={[0.91, 0.032, 12, 44]} />
+      {/* Anneau lumineux supérieur (géométrie partagée, -4 buffers VRAM) */}
+      <mesh geometry={SHARED_TOP_RING_GEO} position={[0, 1.11, 0]} rotation={[Math.PI / 2, 0, 0]}>
         <meshStandardMaterial
           color={ringColor}
           emissive={ringColor}
@@ -356,9 +364,8 @@ export function ExhibitStand({ exhibit }) {
         />
       </mesh>
 
-      {/* Anneau de statut inférieur */}
-      <mesh position={[0, 0.24, 0]} rotation={[Math.PI / 2, 0, 0]}>
-        <torusGeometry args={[1.38, 0.02, 10, 44]} />
+      {/* Anneau de statut inférieur (géométrie partagée, -4 buffers VRAM) */}
+      <mesh geometry={SHARED_BOTTOM_RING_GEO} position={[0, 0.24, 0]} rotation={[Math.PI / 2, 0, 0]}>
         <meshStandardMaterial
           color={ringColor}
           emissive={ringColor}
@@ -371,6 +378,7 @@ export function ExhibitStand({ exhibit }) {
       {plaqueTexture && (
         <group rotation={[0, exhibit.plaqueRotationY ?? 0, 0]}>
           <mesh
+            geometry={SHARED_PLAQUE_GEO}
             position={[0, 0.72, 1.15]}
             rotation={[-0.36, 0, 0]}
             onClick={handleClick}
@@ -378,7 +386,6 @@ export function ExhibitStand({ exhibit }) {
             onPointerOut={handlePointerOut}
             userData={userData}
           >
-            <planeGeometry args={[0.84, 0.42]} />
             <meshBasicMaterial
               ref={plaqueMatRef}
               map={plaqueTexture}
@@ -390,9 +397,13 @@ export function ExhibitStand({ exhibit }) {
         </group>
       )}
 
-      {/* Cône de projection lumineux teinté */}
-      <mesh position={[0, 1.88, 0]} raycast={noopRaycast} name={`projection-cone-${exhibit.id}`}>
-        <cylinderGeometry args={[0.92, 0.4, 1.54, 32, 1, true]} />
+      {/* Cône de projection lumineux teinté (géométrie partagée, -4 buffers VRAM) */}
+      <mesh
+        geometry={SHARED_CONE_GEO}
+        position={[0, 1.88, 0]}
+        raycast={noopRaycast}
+        name={`projection-cone-${exhibit.id}`}
+      >
         <projectionBeamMaterial
           ref={beamMatRef}
           transparent

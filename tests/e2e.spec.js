@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
-test.describe('THE LAST ARCHIVE — Parcours critique E2E', () => {
-  test('chargement, intro, consultation, index, épilogue et réinitialisation avec 0 erreur', async ({
+test.describe('THE LAST ARCHIVE — Parcours critique + Défis FST, myDiL & CGI', () => {
+  test('intro, cinématique 5s, caméra YXZ, Guide IA, IoT Chrono-Pulse, Chrono-Bluff 3 cartes, 404 et épilogue', async ({
     page,
   }) => {
     const consoleErrors = []
@@ -22,51 +22,138 @@ test.describe('THE LAST ARCHIVE — Parcours critique E2E', () => {
     })
 
     // 1. Chargement et présence du canvas WebGL Three.js principal
-    await page.goto('/', { waitUntil: 'networkidle' })
+    await page.goto('/', { waitUntil: 'domcontentloaded' })
     const canvas = page.locator('#museum-canvas-container canvas').first()
-    await expect(canvas).toBeVisible()
+    await expect(canvas).toBeVisible({ timeout: 15_000 })
 
-    // 2. Écran d'accueil sobre -> Entrée dans l'archive
+    // 2. Écran d'accueil -> Cinématique Saut Temporel 5s (2046 -> 2026) -> Espace pour passer
     await expect(page.locator('#intro-title')).toHaveText('THE LAST ARCHIVE')
     await page.locator('.intro-enter-btn').click()
-    await expect(page.locator('.intro-overlay')).toHaveCount(0)
 
-    // Vérifier HUD initial et contrôle audio M
-    const progressLabel = page.locator('.hud-progress__label')
-    await expect(progressLabel).toHaveText('ARCHIVES CONSULTÉES : 0 / 5')
+    const cinematicSubtitle = page.locator('.cinematic-bar__subtitle')
+    await expect(cinematicSubtitle).toContainText('ANOMALIE TEMPORELLE : 2046 → 2026')
+    await page.keyboard.press('Space')
+    await expect(page.locator('.cinematic-overlay')).toHaveCount(0)
 
-    const audioBtn = page.locator('.hud-audio-btn')
-    await expect(audioBtn).toContainText('SON : ON [M]')
-    await page.keyboard.press('KeyM')
-    await expect(audioBtn).toContainText('SON : OFF [M]')
-    await page.keyboard.press('KeyM')
-    await expect(audioBtn).toContainText('SON : ON [M]')
+    // 3. Vérification du correctif caméra : ordre YXZ, FOV 60°, clamp pitch ±1.35 rad et filtre pics > 120px
+    const camCheck = await page.evaluate(() => {
+      const dbg = window.__CAMERA_DEBUG__
+      const initial = dbg.getState()
+      for (let i = 0; i < 20; i += 1) dbg.applyLookDelta(0, -80)
+      const afterUp = dbg.getState()
+      for (let i = 0; i < 40; i += 1) dbg.applyLookDelta(0, 80)
+      const afterDown = dbg.getState()
+      dbg.applyLookDelta(420, -380)
+      const afterSpike = dbg.getState()
+      return { initial, afterUp, afterDown, afterSpike }
+    })
 
-    // 3. Consultation de l'archive centrale via touche E (attend l'initialisation WASM Rapier)
+    expect(camCheck.initial.order).toBe('YXZ')
+    expect(camCheck.initial.fov).toBeCloseTo(60, 1)
+    expect(camCheck.afterUp.pitch).toBeCloseTo(1.35, 4)
+    expect(camCheck.afterDown.pitch).toBeCloseTo(-1.35, 4)
+    expect(camCheck.afterSpike.yaw).toBe(camCheck.afterDown.yaw)
+    expect(camCheck.afterSpike.pitch).toBe(camCheck.afterDown.pitch)
+
+    await page.evaluate(() => {
+      window.__ARCHIVE_STORE__.getState().requestRecenter()
+    })
+
+    // 4. DÉFI CGI — CHRONO-BLUFF 2046 (touche C) : manche complète de 3 cartes + Roue du Destin
+    await page.keyboard.press('KeyC')
+    const casinoDialog = page.locator('dialog.casino-dialog[open]')
+    await expect(casinoDialog).toBeVisible()
+    await expect(casinoDialog.locator('.archive-sheet__title')).toHaveText('CHRONO-BLUFF 2046')
+    await expect(casinoDialog.locator('.casino-card')).toHaveCount(3)
+    await expect(casinoDialog.locator('.casino-ai-hint')).toContainText('Indice IA :')
+
+    // Jouer les 3 cartes de la manche
+    for (let i = 0; i < 3; i += 1) {
+      await casinoDialog.locator('.casino-card').nth(i).click()
+      await casinoDialog.locator('.casino-bet-btn').first().click()
+      await casinoDialog.locator('.casino-verdict-btn--truth').click()
+      await expect(casinoDialog.locator('.casino-reveal-box')).toBeVisible()
+    }
+    await expect(casinoDialog.locator('.casino-card--flipped')).toHaveCount(3)
+    await expect(casinoDialog.getByRole('button', { name: /Nouvelle donne/i })).toBeVisible()
+
+    // Tester la Roue du Destin (Mode Aléatoire)
+    await casinoDialog.getByRole('button', { name: /Roue du Destin/i }).click()
+    await expect(casinoDialog.locator('.casino-wheel-svg')).toBeVisible()
+    await page.waitForTimeout(1650)
+    await expect(casinoDialog.getByRole('button', { name: /Me guider vers cette archive/i })).toBeVisible()
+    await page.screenshot({ path: 'tests/screenshots/chrono-bluff.png' })
+    await casinoDialog.locator('.archive-close-btn').last().click()
+    await expect(casinoDialog).toHaveCount(0)
+
+    // 5. DÉFI FST NOUAKCHOTT — Guide IA Frugal 100 % Offline (touche I)
+    await page.keyboard.press('KeyI')
+    const guideDialog = page.locator('dialog.frugal-dialog[open]')
+    await expect(guideDialog).toBeVisible()
+    await expect(guideDialog.locator('.frugal-telemetry')).toContainText('OFFLINE READY')
+    await guideDialog.locator('.frugal-input').fill('CRISPR-Cas9')
+    await guideDialog.locator('.frugal-input-form button[type="submit"]').click()
+    await expect(guideDialog.locator('.frugal-thread')).toContainText('[ARC-2012-001]')
+    await guideDialog.getByRole('button', { name: 'AR', exact: true }).click()
+    await expect(guideDialog.locator('.archive-sheet')).toHaveAttribute('dir', 'rtl')
+    await guideDialog.locator('.archive-close-btn').click()
+    await expect(guideDialog).toHaveCount(0)
+
+    // 6. DÉFI myDiL LILLE — Jumeau Numérique IoT CHRONO-PULSE 2046 (touche T)
+    await page.keyboard.press('KeyT')
+    const iotDialog = page.locator('dialog.iot-dialog[open]')
+    await expect(iotDialog).toBeVisible()
+    await expect(iotDialog.locator('.archive-sheet__title')).toHaveText('CHRONO-PULSE 2046')
+    await iotDialog.locator('.archive-close-btn').click()
+    await expect(iotDialog).toHaveCount(0)
+
+    // 6b. DÉFI LASERGAME-EVOLUTION — DÉDALE TEMPOREL (touche L) : lancement, tir laser & tri classement
+    await page.keyboard.press('KeyL')
+    const dedaleDialog = page.locator('dialog.dedale-dialog[open]')
+    await expect(dedaleDialog).toBeVisible()
+    await expect(dedaleDialog.locator('.archive-sheet__title')).toHaveText('DÉDALE TEMPOREL')
+    await expect(dedaleDialog.locator('#dedale-pseudo')).toHaveValue('RIP Tiago')
+    await dedaleDialog.locator('.dedale-canvas-overlay button').click()
+    await expect(dedaleDialog.locator('.dedale-canvas-overlay')).toHaveCount(0)
+
+    // Déplacement droite + tir laser via Espace -> compteur TIRS >= 1
+    await page.keyboard.down('KeyD')
+    await page.waitForTimeout(250)
+    await page.keyboard.up('KeyD')
+    await page.keyboard.press('Space')
+    await expect(dedaleDialog.locator('.dedale-hud-strip')).toContainText('TIRS : 1')
+
+    // Tri du classement multi-critères (Temps) + capture
+    await dedaleDialog.getByRole('button', { name: 'Temps', exact: true }).click()
+    await page.screenshot({ path: 'tests/screenshots/dedale-lasergame.png' })
+    await dedaleDialog.locator('.archive-sheet__footer .archive-close-btn').click()
+    await expect(dedaleDialog).toHaveCount(0)
+
+    // 7. Easter Egg 404 thématisé (#/404 via Index "Salle 404") -> Retour au musée
+    await page.keyboard.press('Tab')
+    const indexDialog = page.locator('dialog.archive-index-dialog[open]')
+    await expect(indexDialog).toBeVisible()
+    await indexDialog.getByRole('button', { name: /Salle 404/i }).click()
+    const notFound = page.locator('.notfound-overlay')
+    await expect(notFound).toBeVisible()
+    await expect(notFound).toContainText("ERREUR 404 — LES JEUX SONT FAITS, CETTE ARCHIVE N'EXISTE PAS")
+    await page.screenshot({ path: 'tests/screenshots/easter-egg-404.png' })
+    await notFound.getByRole('button', { name: /RETOUR AU MUSÉE/i }).click()
+    await expect(notFound).toHaveCount(0)
+
+    // 8. Consultation centrale [2012] CRISPR-Cas9 + complétion 5/5 + Épilogue RIP Tiago
+    const memoryLabel = page.locator('.hud-memory__label')
     const archiveDialog = page.locator(
-      'dialog.archive-dialog[open]:not(.archive-index-dialog):not(.epilogue-dialog)',
+      'dialog.archive-dialog[open]:not(.archive-index-dialog):not(.epilogue-dialog):not(.frugal-dialog):not(.iot-dialog):not(.casino-dialog):not(.dedale-dialog)',
     )
     await expect(async () => {
       await page.keyboard.press('KeyE')
       await expect(archiveDialog).toBeVisible({ timeout: 600 })
     }).toPass({ timeout: 15_000 })
-    await expect(archiveDialog.locator('.archive-sheet__title')).toHaveText(
-      'Noyau Mémoriel Polyédrique',
-    )
+    await expect(archiveDialog.locator('.archive-sheet__title')).toHaveText('CRISPR-Cas9')
     await archiveDialog.locator('.archive-close-btn').click()
-    await expect(archiveDialog).toHaveCount(0)
-    await expect(progressLabel).toHaveText('ARCHIVES CONSULTÉES : 1 / 5')
+    await expect(memoryLabel).toHaveText('STABILITÉ MÉMORIELLE : 36 %')
 
-    // 4. Index rapide jury via Tab + relecture directe
-    await page.keyboard.press('Tab')
-    const indexDialog = page.locator('dialog.archive-index-dialog[open]')
-    await expect(indexDialog).toBeVisible()
-    await expect(indexDialog.locator('.index-row')).toHaveCount(5)
-    await indexDialog.locator('.index-read-btn').first().click()
-    await expect(archiveDialog).toBeVisible()
-    await archiveDialog.locator('.archive-close-btn').click()
-
-    // 5. Complétion des 5/5 archives -> synthèse complète + ouverture du portail Nord
     await page.evaluate(async () => {
       const { EXHIBITS } = await import('/src/data/exhibitData.js')
       const store = window.__ARCHIVE_STORE__
@@ -74,29 +161,15 @@ test.describe('THE LAST ARCHIVE — Parcours critique E2E', () => {
         store.getState().selectExhibit(exhibit)
         store.getState().clearSelectedExhibit()
       }
-    })
-    await expect(progressLabel).toHaveText('ARCHIVES CONSULTÉES : 5 / 5')
-    await expect(page.locator('.hud-complete-banner')).toContainText(
-      'SYNTHÈSE COMPLÈTE — 5/5 ARCHIVES RESTAURÉES',
-    )
-
-    // 6. Activation du monolithe du Sanctuaire -> modale Épilogue & Crédits
-    await page.evaluate(() => {
-      window.__ARCHIVE_STORE__.getState().openEpilogue()
+      store.getState().openEpilogue()
     })
     const epilogueDialog = page.locator('dialog.epilogue-dialog[open]')
     await expect(epilogueDialog).toBeVisible()
-    await expect(epilogueDialog.locator('.archive-sheet__title')).toHaveText(
-      'SYNTHÈSE FINALE — THE LAST ARCHIVE',
-    )
-    await page.screenshot({ path: 'tests/screenshots/epilogue-modal.png' })
-
-    // 7. Bouton "Recommencer la visite" -> réinitialise la progression à 0 / 5
+    await expect(epilogueDialog).toContainText('RIP Tiago')
     await epilogueDialog.getByRole('button', { name: /Recommencer la visite/i }).click()
-    await expect(epilogueDialog).toHaveCount(0)
-    await expect(progressLabel).toHaveText('ARCHIVES CONSULTÉES : 0 / 5')
+    await expect(memoryLabel).toHaveText('STABILITÉ MÉMORIELLE : 20 %')
 
-    // 8. Zéro erreur console et zéro erreur réseau (404/500)
+    // 9. Zéro erreur console et zéro erreur réseau (404/500)
     expect(consoleErrors).toEqual([])
     expect(failedRequests).toEqual([])
   })

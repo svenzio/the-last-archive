@@ -99,7 +99,7 @@ export function ArchiveModal() {
 
           <dl className="archive-meta">
             <div className="archive-meta__item">
-              <dt>DATATION</dt>
+              <dt>ANNÉE CLÉ</dt>
               <dd>{selectedExhibit.year}</dd>
             </div>
             <div className="archive-meta__item">
@@ -107,7 +107,7 @@ export function ArchiveModal() {
               <dd>{selectedExhibit.origin}</dd>
             </div>
             <div className="archive-meta__item">
-              <dt>INTÉGRITÉ</dt>
+              <dt>INTÉGRITÉ MÉMORIELLE</dt>
               <dd className="archive-meta__accent">{selectedExhibit.integrity}</dd>
             </div>
             <div className="archive-meta__item">
@@ -117,14 +117,35 @@ export function ArchiveModal() {
           </dl>
 
           <section className="archive-sheet__body">
-            <h2 className="archive-section-label">NOTICE ARCHIVISTIQUE</h2>
+            <h2 className="archive-section-label">SYNTHÈSE HISTORIQUE</h2>
             <p className="archive-sheet__summary">
               {selectedExhibit.description || selectedExhibit.summary}
             </p>
 
+            {selectedExhibit.humanImpact && (
+              <>
+                <h2 className="archive-section-label">IMPACT SUR L&apos;HUMANITÉ</h2>
+                <p className="archive-sheet__detail">{selectedExhibit.humanImpact}</p>
+              </>
+            )}
+
+            {selectedExhibit.inventorsAnecdote && (
+              <>
+                <h2 className="archive-section-label">INVENTEURS &amp; COLLECTIFS</h2>
+                <p className="archive-sheet__detail">{selectedExhibit.inventorsAnecdote}</p>
+              </>
+            )}
+
+            {selectedExhibit.quizFact && (
+              <aside className="archive-fact-box">
+                <span className="archive-fact-box__label">REPÈRE MÉMORIEL CLÉ</span>
+                <p className="archive-fact-box__text">{selectedExhibit.quizFact}</p>
+              </aside>
+            )}
+
             {selectedExhibit.technicalNotes?.length > 0 && (
               <>
-                <h2 className="archive-section-label">SPÉCIFICATIONS TECHNIQUES</h2>
+                <h2 className="archive-section-label">REPÈRES TECHNIQUES</h2>
                 <ul className="archive-notes">
                   {selectedExhibit.technicalNotes.map((note) => (
                     <li key={note}>{note}</li>

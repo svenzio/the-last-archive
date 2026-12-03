@@ -21,6 +21,25 @@ const NORTH_SIDE_WIDTH = (ROOM_SIZE - PORTAL_WIDTH) / 2 // 8.2m
 const SANCTUARY_SIZE = 6
 const SANCTUARY_HEIGHT = 5
 const SANCTUARY_CENTER_Z = -HALF_SIZE - SANCTUARY_SIZE / 2 // -13
+const CONDUIT_W = 0.065
+const CONDUIT_H = 0.012
+const CONDUIT_Y = 0.012
+const CONDUIT_IDLE_COLOR = new THREE.Color('#162436')
+const CONDUIT_ACTIVE_COLOR = new THREE.Color(0.55, 2.15, 1.75) // HDR vert-menthe/cyan -> Bloom
+
+// Helper géométrique pour construire un segment horizontal au sol entre (x1, z1) et (x2, z2)
+function makeConduitSegment(exhibitId, x1, z1, x2, z2) {
+  const dx = x2 - x1
+  const dz = z2 - z1
+  const horizontal = Math.abs(dx) >= Math.abs(dz)
+  return {
+    exhibitId,
+    pos: [(x1 + x2) / 2, CONDUIT_Y, (z1 + z2) / 2],
+    scale: horizontal
+      ? [Math.abs(dx) + CONDUIT_W, CONDUIT_H, CONDUIT_W]
+      : [CONDUIT_W, CONDUIT_H, Math.abs(dz) + CONDUIT_W],
+  }
+}
 
 function createLockedDoorLabelTexture() {
   const canvas = document.createElement('canvas')
@@ -61,6 +80,7 @@ export function MuseumRoom() {
   const skylightFrameRef = useRef(null)
   const wallsRef = useRef(null)
   const ceilingSlabsRef = useRef(null)
+  const conduitsRef = useRef(null)
 
   // Refs d'animation fluide du portail énergétique et du monolithe (zéro setState dans useFrame)
   const portalGroupRef = useRef(null)
@@ -73,8 +93,34 @@ export function MuseumRoom() {
   const openProgressRef = useRef(0)
 
   const isComplete = useArchiveStore((state) => state.isComplete)
+  const discoveredIds = useArchiveStore((state) => state.discoveredIds)
   const openEpilogue = useArchiveStore((state) => state.openEpilogue)
   const setHoveredExhibit = useArchiveStore((state) => state.setHoveredExhibit)
+
+  // 5 conduits lumineux orthogonaux au sol reliant chaque socle au Portail Nord (1 seul InstancedMesh)
+  const conduitSegments = useMemo(
+    () => [
+      // Archive 1 (Centrale [0, 0]) -> Portail Nord (x = 0)
+      makeConduitSegment('ARC-2012-001', 0, -1.56, 0, -9.95),
+      // Archive 2 (Nord-Ouest [-5.5, -5.5]) -> Portail Nord (x = -0.75)
+      makeConduitSegment('ARC-2020-002', -3.94, -5.5, -0.75, -5.5),
+      makeConduitSegment('ARC-2020-002', -0.75, -5.5, -0.75, -9.95),
+      // Archive 3 (Nord-Est [5.5, -5.5]) -> Portail Nord (x = +0.75)
+      makeConduitSegment('ARC-2026-003', 3.94, -5.5, 0.75, -5.5),
+      makeConduitSegment('ARC-2026-003', 0.75, -5.5, 0.75, -9.95),
+      // Archive 4 (Sud-Ouest [-5.5, 5.5]) -> contourne le socle central vers Portail Nord (x = -1.4)
+      makeConduitSegment('ARC-2035-004', -3.94, 5.5, -2.3, 5.5),
+      makeConduitSegment('ARC-2035-004', -2.3, 5.5, -2.3, -8.4),
+      makeConduitSegment('ARC-2035-004', -2.3, -8.4, -1.4, -8.4),
+      makeConduitSegment('ARC-2035-004', -1.4, -8.4, -1.4, -9.95),
+      // Archive 5 (Sud-Est [5.5, 5.5]) -> contourne le socle central vers Portail Nord (x = +1.4)
+      makeConduitSegment('ARC-2044-005', 3.94, 5.5, 2.3, 5.5),
+      makeConduitSegment('ARC-2044-005', 2.3, 5.5, 2.3, -8.4),
+      makeConduitSegment('ARC-2044-005', 2.3, -8.4, 1.4, -8.4),
+      makeConduitSegment('ARC-2044-005', 1.4, -8.4, 1.4, -9.95),
+    ],
+    [],
+  )
 
   const monolithHoverData = useMemo(
     () => ({
@@ -223,6 +269,8 @@ export function MuseumRoom() {
       { pos: [0, y + 0.02, 1.66], scale: [SKYLIGHT_SIZE, 0.1, 0.1] },
       { pos: [-1.66, y + 0.02, 0], scale: [0.1, 0.1, SKYLIGHT_SIZE] },
       { pos: [1.66, y + 0.02, 0], scale: [0.1, 0.1, SKYLIGHT_SIZE] },
+      // Boîtier physique du capteur IoT CHRONO-PULSE 2046 fixé sous la verrière (0 draw call en plus)
+      { pos: [0, y - 0.08, 0], scale: [0.42, 0.14, 0.42] },
     ]
   }, [])
 
@@ -283,13 +331,37 @@ export function MuseumRoom() {
       })
       ceilingSlabsRef.current.instanceMatrix.needsUpdate = true
     }
+
+    if (conduitsRef.current) {
+      conduitSegments.forEach((seg, index) => {
+        dummy.position.set(...seg.pos)
+        dummy.rotation.set(0, 0, 0)
+        dummy.scale.set(...seg.scale)
+        dummy.updateMatrix()
+        conduitsRef.current.setMatrixAt(index, dummy.matrix)
+      })
+      conduitsRef.current.instanceMatrix.needsUpdate = true
+    }
   }, [
     pillarTransforms,
     ceilingStripPositions,
     skylightBeamTransforms,
     wallTransforms,
     ceilingSlabTransforms,
+    conduitSegments,
   ])
+
+  // Illumine en vert-menthe/cyan chaque conduit au sol dès que son archive est restaurée
+  useEffect(() => {
+    if (!conduitsRef.current) return
+    conduitSegments.forEach((seg, index) => {
+      const restored = discoveredIds.includes(seg.exhibitId)
+      conduitsRef.current.setColorAt(index, restored ? CONDUIT_ACTIVE_COLOR : CONDUIT_IDLE_COLOR)
+    })
+    if (conduitsRef.current.instanceColor) {
+      conduitsRef.current.instanceColor.needsUpdate = true
+    }
+  }, [discoveredIds, conduitSegments])
 
   const wallMaterial = useMemo(
     () =>
@@ -366,6 +438,15 @@ export function MuseumRoom() {
     [],
   )
 
+  const conduitMaterial = useMemo(
+    () =>
+      new THREE.MeshBasicMaterial({
+        color: '#ffffff',
+        toneMapped: false,
+      }),
+    [],
+  )
+
   const doorColor = useMemo(() => new THREE.Color('#e6a245'), [])
   const doorRimColor = useMemo(() => new THREE.Color('#ffd48a'), [])
   const monolithColor = useMemo(() => new THREE.Color('#7ce8b8'), [])
@@ -381,6 +462,7 @@ export function MuseumRoom() {
       skylightGlassMaterial.dispose()
       sanctuaryFloorMaterial.dispose()
       monolithBodyMaterial.dispose()
+      conduitMaterial.dispose()
       lockedLabelTexture?.dispose()
     }
   }, [
@@ -391,6 +473,7 @@ export function MuseumRoom() {
     skylightGlassMaterial,
     sanctuaryFloorMaterial,
     monolithBodyMaterial,
+    conduitMaterial,
     lockedLabelTexture,
   ])
 
@@ -530,6 +613,16 @@ export function MuseumRoom() {
         >
           <planeGeometry args={[SANCTUARY_SIZE, SANCTUARY_SIZE]} />
         </mesh>
+
+        {/* 5 conduits lumineux au sol reliant chaque socle au Portail Nord (1 seul InstancedMesh) */}
+        <instancedMesh
+          ref={conduitsRef}
+          args={[null, null, conduitSegments.length]}
+          material={conduitMaterial}
+          name="floor-energy-conduits"
+        >
+          <boxGeometry args={[1, 1, 1]} />
+        </instancedMesh>
 
         {/* Plafonds périphériques + plafond Sanctuaire en InstancedMesh (1 draw call) */}
         <instancedMesh

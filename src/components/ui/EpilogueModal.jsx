@@ -92,12 +92,12 @@ export function EpilogueModal() {
           </header>
 
           <section className="archive-sheet__body">
-            <h2 className="archive-section-label">ÉPILOGUE</h2>
+            <h2 className="archive-section-label">ÉPILOGUE · MÉMOIRE 2006–2046 RESTAURÉE</h2>
             <p className="archive-sheet__summary">
-              En réunissant les cinq fragments — mémoire optique, temps orbital, semences du vivant,
-              cartographie des langues et paysages sonores — vous avez réactivé le noyau central de
-              THE LAST ARCHIVE. Ce sanctuaire démontre que la préservation du savoir ne dépend pas
-              de la démesure matérielle, mais d&apos;une transmission lucide, ouverte et durable.
+              Votre stabilité mémorielle atteint désormais 100 %. De CRISPR-Cas9 (2012) aux vaccins
+              à ARNm (2020), de l&apos;IA frugale open-source (2026) à la fusion compacte (2035) et
+              aux bio-matériaux auto-cicatrisants (2044), les cinq jalons majeurs ramenés de 2046
+              sont préservés pour guider les décennies à venir.
             </p>
 
             <h2 className="archive-section-label">CRÉDITS — NUIT DE L&apos;INFO 2026</h2>
