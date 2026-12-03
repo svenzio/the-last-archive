@@ -64,13 +64,65 @@ const SANCTUARY_CENTER_Z = -HALF_SIZE - SANCTUARY_SIZE / 2
 const CONDUIT_W = 0.072
 const CONDUIT_H = 0.012
 const CONDUIT_Y = 0.012
-const CONDUIT_IDLE_COLOR = new THREE.Color('#a48d67') // Laiton brossé discret au repos
+const CONDUIT_IDLE_COLOR = new THREE.Color('#a48d67') // 2046 : laiton brossé au repos
 const CONDUIT_ACTIVE_COLOR = new THREE.Color(0.22, 1.68, 1.48) // Cyan-menthe HDR -> Bloom
 
+// Palettes CHRONO-SHIFT 2046 (Atrium Solaire) <-> 2026 (Faille Cyber-Archive) pré-allouées (0 alloc/frame)
+const ERA_2046 = {
+  bg: new THREE.Color('#b8cde3'),
+  fog: new THREE.Color('#d6e1ec'),
+  wall: new THREE.Color('#e5e9ef'),
+  ceiling: new THREE.Color('#d8e0ea'),
+  pillar: new THREE.Color('#d0d8e3'),
+  brass: new THREE.Color('#c9a96e'),
+  plinth: new THREE.Color('#dfe5ec'),
+  floor: new THREE.Color('#cfd8e3'),
+  sanctuaryFloor: new THREE.Color('#c6d1de'),
+  stripEmissive: new THREE.Color('#dff4ff'),
+  ambient: new THREE.Color('#f2f6fc'),
+  hemiSky: new THREE.Color('#eef6ff'),
+  hemiGround: new THREE.Color('#dfd2be'),
+  dirLight: new THREE.Color('#fff8ee'),
+  fill1: new THREE.Color('#ffe7c2'),
+  fill2: new THREE.Color('#cceeff'),
+  dustA: new THREE.Color(1.55, 1.26, 0.68),
+  dustB: new THREE.Color(0.35, 1.55, 1.85),
+  ringA: new THREE.Color(1.42, 1.18, 0.72),
+  ringB: new THREE.Color(0.32, 1.48, 1.75),
+}
+
+const ERA_2026 = {
+  bg: new THREE.Color('#040916'),
+  fog: new THREE.Color('#060f22'),
+  wall: new THREE.Color('#0d1628'),
+  ceiling: new THREE.Color('#070d1a'),
+  pillar: new THREE.Color('#132138'),
+  brass: new THREE.Color('#1d5685'),
+  plinth: new THREE.Color('#111b2e'),
+  floor: new THREE.Color('#0a1222'),
+  sanctuaryFloor: new THREE.Color('#0b1424'),
+  stripEmissive: new THREE.Color('#00cfff'),
+  ambient: new THREE.Color('#3b7ec4'),
+  hemiSky: new THREE.Color('#123a68'),
+  hemiGround: new THREE.Color('#050812'),
+  dirLight: new THREE.Color('#66ccff'),
+  fill1: new THREE.Color('#12bfff'),
+  fill2: new THREE.Color('#f59e0b'),
+  dustA: new THREE.Color(1.85, 1.15, 0.25),
+  dustB: new THREE.Color(0.18, 1.95, 2.25),
+  ringA: new THREE.Color(1.9, 1.12, 0.24),
+  ringB: new THREE.Color(0.16, 1.92, 2.25),
+}
+
+const _amberPulseColor = new THREE.Color()
+const _dustColorA = new THREE.Color()
+const _dustColorB = new THREE.Color()
+const _ringLerpColor = new THREE.Color()
+
 const CEILING_RING_CONFIGS = [
-  { y: 5.56, r: 4.15, speedY: 0.14, tiltX: 0.055, tiltZ: 0.035, color: new THREE.Color(1.42, 1.18, 0.72) },
-  { y: 5.24, r: 3.12, speedY: -0.21, tiltX: -0.075, tiltZ: 0.045, color: new THREE.Color(0.32, 1.48, 1.75) },
-  { y: 4.94, r: 2.15, speedY: 0.28, tiltX: 0.09, tiltZ: -0.055, color: new THREE.Color(1.45, 1.22, 0.78) },
+  { y: 5.56, r: 4.15, speedY: 0.14, tiltX: 0.055, tiltZ: 0.035, isPrimary: true },
+  { y: 5.24, r: 3.12, speedY: -0.21, tiltX: -0.075, tiltZ: 0.045, isPrimary: false },
+  { y: 4.94, r: 2.15, speedY: 0.28, tiltX: 0.09, tiltZ: -0.055, isPrimary: true },
 ]
 
 function makeConduitSegment(exhibitId, x1, z1, x2, z2) {
@@ -129,6 +181,14 @@ export function MuseumRoom() {
   const plinthsRef = useRef(null)
   const ringsRef = useRef(null)
   const dustRef = useRef(null)
+  const floorMatRef = useRef(null)
+  const ambientLightRef = useRef(null)
+  const hemiLightRef = useRef(null)
+  const dirLightRef = useRef(null)
+  const fillLight1Ref = useRef(null)
+  const fillLight2Ref = useRef(null)
+  const eraBlendRef = useRef(0)
+  const lastDustEraRef = useRef(-1)
 
   const portalGroupRef = useRef(null)
   const leftDoorRef = useRef(null)
@@ -470,7 +530,10 @@ export function MuseumRoom() {
 
       // 20..22 : 3 grands anneaux architecturaux suspendus sous la verrière
       CEILING_RING_CONFIGS.forEach((cfg, idx) => {
-        ringsRef.current.setColorAt(EXHIBITS.length * 4 + idx, cfg.color)
+        ringsRef.current.setColorAt(
+          EXHIBITS.length * 4 + idx,
+          cfg.isPrimary ? ERA_2046.ringA : ERA_2046.ringB,
+        )
       })
 
       if (ringsRef.current.instanceColor) {
@@ -602,12 +665,83 @@ export function MuseumRoom() {
     lockedLabelTexture,
   ])
 
-  // Animation 60 FPS : porte énergétique, anneaux orbitaux/verrière, poussières lumineuses (0 setState, 0 alloc)
+  // Animation 60 FPS : CHRONO-SHIFT 2046<->2026 temps réel, porte, anneaux, poussières (0 setState, 0 alloc)
   useFrame((state, delta) => {
     const elapsed = state.clock.elapsedTime
-    const targetOpen = useArchiveStore.getState().isComplete ? 1 : 0
+    const dt = Math.min(delta, 0.05)
+    const storeState = useArchiveStore.getState()
+    const targetOpen = storeState.isComplete ? 1 : 0
+    const targetEra = storeState.eraMode === '2026' ? 1 : 0
 
-    openProgressRef.current = THREE.MathUtils.damp(openProgressRef.current, targetOpen, 3.2, delta)
+    // Transition fluide 2046 (0) <-> 2026 (1) de toute l'ambiance 3D
+    eraBlendRef.current = THREE.MathUtils.damp(eraBlendRef.current, targetEra, 5.4, dt)
+    const era = eraBlendRef.current
+
+    if (state.scene.background && state.scene.background.isColor) {
+      state.scene.background.lerpColors(ERA_2046.bg, ERA_2026.bg, era)
+    }
+    if (state.scene.fog) {
+      state.scene.fog.color.lerpColors(ERA_2046.fog, ERA_2026.fog, era)
+      state.scene.fog.near = THREE.MathUtils.lerp(18, 6.5, era)
+      state.scene.fog.far = THREE.MathUtils.lerp(52, 25, era)
+    }
+
+    if (ambientLightRef.current) {
+      ambientLightRef.current.intensity = THREE.MathUtils.lerp(0.76, 0.28, era)
+      ambientLightRef.current.color.lerpColors(ERA_2046.ambient, ERA_2026.ambient, era)
+    }
+    if (hemiLightRef.current) {
+      hemiLightRef.current.intensity = THREE.MathUtils.lerp(1.28, 0.5, era)
+      hemiLightRef.current.color.lerpColors(ERA_2046.hemiSky, ERA_2026.hemiSky, era)
+      hemiLightRef.current.groundColor.lerpColors(ERA_2046.hemiGround, ERA_2026.hemiGround, era)
+    }
+    if (dirLightRef.current) {
+      dirLightRef.current.intensity = THREE.MathUtils.lerp(1.95, 0.48, era)
+      dirLightRef.current.color.lerpColors(ERA_2046.dirLight, ERA_2026.dirLight, era)
+    }
+    if (fillLight1Ref.current) {
+      fillLight1Ref.current.intensity = THREE.MathUtils.lerp(10, 15, era)
+      fillLight1Ref.current.color.lerpColors(ERA_2046.fill1, ERA_2026.fill1, era)
+    }
+    if (fillLight2Ref.current) {
+      fillLight2Ref.current.intensity = THREE.MathUtils.lerp(10, 13, era)
+      fillLight2Ref.current.color.lerpColors(ERA_2046.fill2, ERA_2026.fill2, era)
+    }
+
+    wallMaterial.color.lerpColors(ERA_2046.wall, ERA_2026.wall, era)
+    ceilingMaterial.color.lerpColors(ERA_2046.ceiling, ERA_2026.ceiling, era)
+    pillarMaterial.color.lerpColors(ERA_2046.pillar, ERA_2026.pillar, era)
+    brassMaterial.color.lerpColors(ERA_2046.brass, ERA_2026.brass, era)
+    plinthMaterial.color.lerpColors(ERA_2046.plinth, ERA_2026.plinth, era)
+    sanctuaryFloorMaterial.color.lerpColors(ERA_2046.sanctuaryFloor, ERA_2026.sanctuaryFloor, era)
+    stripMaterial.emissive.lerpColors(ERA_2046.stripEmissive, ERA_2026.stripEmissive, era)
+
+    if (floorMatRef.current) {
+      floorMatRef.current.color.lerpColors(ERA_2046.floor, ERA_2026.floor, era)
+      floorMatRef.current.metalness = THREE.MathUtils.lerp(0.14, 0.62, era)
+      floorMatRef.current.roughness = THREE.MathUtils.lerp(0.36, 0.56, era)
+    }
+
+    // En époque 2026, les conduits non restaurés pulsent vivement en ambre (faille temporelle)
+    const conduits = conduitsRef.current
+    if (conduits && (era > 0.01 || Math.abs(era - lastDustEraRef.current) > 0.005)) {
+      const amberWave = 1.15 + 0.55 * Math.sin(elapsed * 5.2)
+      _amberPulseColor.setRGB(1.75 * amberWave, 1.02 * amberWave, 0.2 * amberWave)
+      for (let i = 0; i < conduitSegments.length; i += 1) {
+        const seg = conduitSegments[i]
+        if (seg.exhibitId === '__PORTAL_LINTEL__') continue
+        const restored = storeState.discoveredIds.includes(seg.exhibitId)
+        if (!restored) {
+          _tmpColor.lerpColors(CONDUIT_IDLE_COLOR, _amberPulseColor, era)
+          conduits.setColorAt(i, _tmpColor)
+        }
+      }
+      if (conduits.instanceColor) {
+        conduits.instanceColor.needsUpdate = true
+      }
+    }
+
+    openProgressRef.current = THREE.MathUtils.damp(openProgressRef.current, targetOpen, 3.2, dt)
     const p = openProgressRef.current
 
     if (portalGroupRef.current) {
@@ -621,11 +755,11 @@ export function MuseumRoom() {
     }
 
     if (leftDoorMatRef.current) {
-      leftDoorMatRef.current.uTime = elapsed
+      leftDoorMatRef.current.uTime = elapsed * (1 + era * 0.7)
       leftDoorMatRef.current.uOpacity = 0.56 * (1 - p)
     }
     if (rightDoorMatRef.current) {
-      rightDoorMatRef.current.uTime = elapsed
+      rightDoorMatRef.current.uTime = elapsed * (1 + era * 0.7)
       rightDoorMatRef.current.uOpacity = 0.56 * (1 - p)
     }
     if (doorLabelMatRef.current) {
@@ -638,54 +772,69 @@ export function MuseumRoom() {
     // Anime les 5 anneaux orbitaux d'hologrammes, 5 halos de socle & 3 anneaux suspendus sous la verrière
     const rings = ringsRef.current
     if (rings) {
+      const spinBoost = 1 + era * 0.75
       for (let i = 0; i < EXHIBITS.length; i += 1) {
         const [exX, exY, exZ] = EXHIBITS[i].position
-        const phase = elapsed * 0.72 + i * 1.25
+        const phase = elapsed * 0.72 * spinBoost + i * 1.25
 
-        // 10..14 : Anneau orbital incliné autour de chaque hologramme (centré à y = 2.02)
         _animDummy.position.set(exX, exY + 2.02 + Math.sin(phase) * 0.06, exZ)
         _animDummy.rotation.set(
           Math.PI / 2.6 + Math.sin(phase * 0.65) * 0.2,
-          elapsed * (i % 2 === 0 ? 0.52 : -0.46) + i,
+          elapsed * (i % 2 === 0 ? 0.52 : -0.46) * spinBoost + i,
           0.3 * Math.cos(phase * 0.5),
         )
         _animDummy.scale.set(0.84, 0.84, 0.78)
         _animDummy.updateMatrix()
         rings.setMatrixAt(EXHIBITS.length * 2 + i, _animDummy.matrix)
 
-        // 15..19 : Halo lumineux doux flottant juste au-dessus du socle
         const haloPulse = 0.58 + Math.sin(elapsed * 2.1 + i * 0.9) * 0.04
         _animDummy.position.set(exX, exY + 1.24 + Math.sin(elapsed * 1.8 + i) * 0.018, exZ)
-        _animDummy.rotation.set(Math.PI / 2, 0, elapsed * 0.35)
+        _animDummy.rotation.set(Math.PI / 2, 0, elapsed * 0.35 * spinBoost)
         _animDummy.scale.set(haloPulse, haloPulse, 0.65)
         _animDummy.updateMatrix()
         rings.setMatrixAt(EXHIBITS.length * 3 + i, _animDummy.matrix)
       }
 
-      // 20..22 : 3 grands anneaux architecturaux HORIZONTAUX suspendus qui tournent sous la verrière
       for (let c = 0; c < CEILING_RING_CONFIGS.length; c += 1) {
         const cfg = CEILING_RING_CONFIGS[c]
         _animDummy.position.set(0, cfg.y + Math.sin(elapsed * 0.6 + c * 1.4) * 0.035, 0)
-        // En ordre XYZ, rotation.x = PI/2 met le tore à l'horizontale ; rotation.z le fait tourner à plat !
         _animDummy.rotation.set(
           Math.PI / 2 + Math.sin(elapsed * 0.35 + c) * cfg.tiltX,
           Math.cos(elapsed * 0.28 + c) * cfg.tiltZ,
-          elapsed * cfg.speedY,
+          elapsed * cfg.speedY * spinBoost,
         )
         _animDummy.scale.set(cfg.r, cfg.r, 1.35)
         _animDummy.updateMatrix()
         rings.setMatrixAt(EXHIBITS.length * 4 + c, _animDummy.matrix)
+
+        if (Math.abs(era - lastDustEraRef.current) > 0.005) {
+          _ringLerpColor.lerpColors(
+            cfg.isPrimary ? ERA_2046.ringA : ERA_2046.ringB,
+            cfg.isPrimary ? ERA_2026.ringA : ERA_2026.ringB,
+            era,
+          )
+          rings.setColorAt(EXHIBITS.length * 4 + c, _ringLerpColor)
+        }
       }
 
       rings.instanceMatrix.needsUpdate = true
+      if (Math.abs(era - lastDustEraRef.current) > 0.005 && rings.instanceColor) {
+        rings.instanceColor.needsUpdate = true
+      }
     }
 
-    // Poussières lumineuses dorées & cyan montant doucement sous la verrière (0 allocation)
+    // Poussières lumineuses (dorées/cyan douces en 2046 -> étincelles cyan/ambre rapides en 2026)
     const dust = dustRef.current
     if (dust) {
+      const speedMul = 1 + era * 0.75
+      const updateDustColor = Math.abs(era - lastDustEraRef.current) > 0.005
+      if (updateDustColor) {
+        _dustColorA.lerpColors(ERA_2046.dustA, ERA_2026.dustA, era)
+        _dustColorB.lerpColors(ERA_2046.dustB, ERA_2026.dustB, era)
+      }
       for (let i = 0; i < DUST_COUNT; i += 1) {
         const s = DUST_SEEDS[i]
-        const y = 0.35 + ((s.baseY + elapsed * s.speedY) % 5.45)
+        const y = 0.35 + ((s.baseY + elapsed * s.speedY * speedMul) % 5.45)
         const x = s.baseX + Math.sin(elapsed * s.swayFreq + s.phase) * s.swayAmp
         const z = s.baseZ + Math.cos(elapsed * s.swayFreq * 0.85 + s.phase) * s.swayAmp
         const shimmer = s.scale * (0.72 + 0.28 * Math.sin(elapsed * 2.4 + s.phase))
@@ -694,8 +843,17 @@ export function MuseumRoom() {
         _animDummy.scale.set(shimmer, shimmer, shimmer)
         _animDummy.updateMatrix()
         dust.setMatrixAt(i, _animDummy.matrix)
+        if (updateDustColor) {
+          dust.setColorAt(i, s.isGold ? _dustColorA : _dustColorB)
+        }
       }
       dust.instanceMatrix.needsUpdate = true
+      if (updateDustColor && dust.instanceColor) {
+        dust.instanceColor.needsUpdate = true
+      }
+      if (updateDustColor) {
+        lastDustEraRef.current = era
+      }
     }
   })
 
@@ -767,6 +925,7 @@ export function MuseumRoom() {
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} receiveShadow>
           <planeGeometry args={[ROOM_SIZE, ROOM_SIZE]} />
           <MeshReflectorMaterial
+            ref={floorMatRef}
             blur={[320, 120]}
             resolution={512}
             mixBlur={0.88}
@@ -981,12 +1140,12 @@ export function MuseumRoom() {
           <pointLight position={[0, 2.2, 1.2]} intensity={9} distance={10} color="#7ce8b8" />
         </group>
 
-        {/* Éclairage lumineux de galerie contemporaine : ciel clair + lumière zénithale + rebonds doux */}
-        <ambientLight intensity={0.76} color="#f2f6fc" />
-        <hemisphereLight args={['#eef6ff', '#dfd2be', 1.28]} />
+        {/* Éclairage dynamique 2046 (atrium solaire) <-> 2026 (nuit cyber-archive) */}
+        <ambientLight ref={ambientLightRef} intensity={0.76} color="#f2f6fc" />
+        <hemisphereLight ref={hemiLightRef} args={['#eef6ff', '#dfd2be', 1.28]} />
 
-        {/* Lumière directionnelle zénithale douce traversant la verrière (ombres douces sur tout le musée) */}
         <directionalLight
+          ref={dirLightRef}
           position={[4.5, 14.5, 5.5]}
           intensity={1.95}
           color="#fff8ee"
@@ -1002,9 +1161,8 @@ export function MuseumRoom() {
           shadow-bias={-0.0004}
         />
 
-        {/* Éclairages d'appoint chaud (laiton/or) et frais (cyan verrière) */}
-        <pointLight position={[-6.5, 4.6, -6.5]} intensity={10} distance={18} color="#ffe7c2" />
-        <pointLight position={[6.5, 4.6, 6.5]} intensity={10} distance={18} color="#cceeff" />
+        <pointLight ref={fillLight1Ref} position={[-6.5, 4.6, -6.5]} intensity={10} distance={18} color="#ffe7c2" />
+        <pointLight ref={fillLight2Ref} position={[6.5, 4.6, 6.5]} intensity={10} distance={18} color="#cceeff" />
       </group>
     </>
   )

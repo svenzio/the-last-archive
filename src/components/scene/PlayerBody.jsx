@@ -243,6 +243,12 @@ export function PlayerBody({ motionRef, syncRef }) {
       const interactAge = motion.interactAt > 0 ? (performance.now() - motion.interactAt) / 1000 : 99
       const interactPulse = interactAge < 0.46 ? Math.sin((interactAge / 0.46) * Math.PI) : 0
 
+      // Geste tactique du poignet Chrono-Scanner gauche lors d'un CHRONO-SHIFT [X]
+      const shiftAge =
+        motion.chronoShiftAt > 0 ? (performance.now() - motion.chronoShiftAt) / 1000 : 99
+      const shiftPulse = shiftAge >= 0 && shiftAge < 0.56 ? Math.sin((shiftAge / 0.56) * Math.PI) : 0
+      const is2026 = motion.eraMode === '2026'
+
       // Utilise directement la matrice monde finale déjà mise à jour de la caméra
       _camMat.copy(threeState.camera.matrixWorld)
 
@@ -254,13 +260,13 @@ export function PlayerBody({ motionRef, syncRef }) {
       const walkStrideL = Math.sin(phase) * 0.024 * walkBlend
       const walkStrideR = -walkStrideL
 
-      // MAIN GAUCHE : plus basse, fine et élégante + Chrono-Scanner discret orienté vers l'œil
-      const lx = -0.305 + swayYawRef.current + fig8X + idleBreathX
-      const ly = -0.252 + swayPitchRef.current + fig8Y + idleBreathY
-      const lz = -0.455 + walkStrideL
-      const lPitch = 0.22 + Math.sin(phase) * 0.055 * walkBlend
-      const lYaw = -0.28
-      const lRoll = -0.16 + swayRollRef.current
+      // MAIN GAUCHE : plus basse, fine et élégante + Chrono-Scanner qui se lève sur CHRONO-SHIFT [X]
+      const lx = -0.305 + swayYawRef.current + fig8X + idleBreathX + shiftPulse * 0.095
+      const ly = -0.252 + swayPitchRef.current + fig8Y + idleBreathY + shiftPulse * 0.088
+      const lz = -0.455 + walkStrideL - shiftPulse * 0.06
+      const lPitch = 0.22 + Math.sin(phase) * 0.055 * walkBlend + shiftPulse * 0.34
+      const lYaw = -0.28 - shiftPulse * 0.32
+      const lRoll = -0.16 + swayRollRef.current - shiftPulse * 0.42
 
       writePart(mesh, _camMat, 15, lx - 0.045, ly - 0.042, lz + 0.115, lPitch + 0.18, lYaw, lRoll, 0.052 * fpsHandsVis, 0.046 * fpsHandsVis, 0.24 * fpsHandsVis)
       writePart(mesh, _camMat, 16, lx - 0.006, ly - 0.003, lz + 0.015, lPitch + 0.12, lYaw + 0.06, lRoll + 0.12, 0.058 * fpsHandsVis, 0.018 * fpsHandsVis, 0.072 * fpsHandsVis)
@@ -284,12 +290,20 @@ export function PlayerBody({ motionRef, syncRef }) {
       writePart(mesh, _camMat, 25, rx - 0.028, ry + 0.018, rz - 0.062, rPitch, rYaw - 0.08, rRoll - 0.06, 0.016 * fpsHandsVis, 0.005 * fpsHandsVis, 0.032 * fpsHandsVis)
 
       if (fpsHandsVis > 0.01 && mesh.instanceColor) {
-        const scanPulse = 0.8 + 0.3 * Math.sin(t * 3.0) + interactPulse * 0.55
-        _scannerColor.setRGB(0.2 * scanPulse, 1.78 * scanPulse, 1.68 * scanPulse)
+        const scanPulse = 0.8 + 0.3 * Math.sin(t * 3.0) + interactPulse * 0.55 + shiftPulse * 1.15
+        if (is2026) {
+          _scannerColor.setRGB(1.85 * scanPulse, 1.15 * scanPulse, 0.24 * scanPulse)
+        } else {
+          _scannerColor.setRGB(0.2 * scanPulse, 1.78 * scanPulse, 1.68 * scanPulse)
+        }
         mesh.setColorAt(17, _scannerColor)
 
-        const nodeGlow = 0.95 + interactPulse * 1.15
-        _handNodeColor.setRGB(0.28 * nodeGlow, 1.55 * nodeGlow, 1.98 * nodeGlow)
+        const nodeGlow = 0.95 + interactPulse * 1.15 + shiftPulse * 0.65
+        if (is2026) {
+          _handNodeColor.setRGB(1.75 * nodeGlow, 1.05 * nodeGlow, 0.25 * nodeGlow)
+        } else {
+          _handNodeColor.setRGB(0.28 * nodeGlow, 1.55 * nodeGlow, 1.98 * nodeGlow)
+        }
         mesh.setColorAt(25, _handNodeColor)
         mesh.instanceColor.needsUpdate = true
       }

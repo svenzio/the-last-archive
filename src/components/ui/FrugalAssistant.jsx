@@ -6,6 +6,7 @@ import {
   queryFrugalGuide,
 } from '../../ai/frugalGuide'
 import { narratorEngine } from '../../ai/narratorEngine'
+import { soundEngine } from '../../audio/soundEngine'
 import { isSpeechRecognitionSupported, voiceEngine } from '../../ai/voiceEngine'
 
 const WAVE_BAR_COUNT = 26
@@ -28,12 +29,12 @@ const UI_COPY = {
     micIdle: "PARLER À L'ARCHIVE",
     micListening: 'ÉCOUTE EN COURS...',
     micUnsupported: 'Micro non supporté sur ce navigateur — saisie texte active',
-    voiceReplyOn: 'RÉPONSE VOCALE : ON',
-    voiceReplyOff: 'RÉPONSE VOCALE : OFF',
-    voiceReplyMuted: 'RÉPONSE VOCALE : OFF (MUET)',
+    voiceReplyOn: 'VOIX OS : ON',
+    voiceReplyOff: 'VOIX OS : OFF',
+    voiceReplyMuted: 'VOIX OS : MUET',
     statusListening: 'MICRO ACTIF · PARLEZ MAINTENANT',
-    statusSpeaking: 'SYNTHÈSE VOCALE EN COURS...',
-    statusReady: 'DIALOGUE VOCAL PRÊT · TOUCHE [V]',
+    statusSpeaking: 'SYNTHÈSE OS EN COURS...',
+    statusReady: 'HOLO-TRANSMISSION ACTIVE · TOUCHE [V]',
   },
   en: {
     eyebrow: 'FST NOUAKCHOTT CHALLENGE · 100% OFFLINE FRUGAL AI',
@@ -51,12 +52,12 @@ const UI_COPY = {
     micIdle: 'SPEAK TO ARCHIVE',
     micListening: 'LISTENING...',
     micUnsupported: 'Microphone not supported on this browser — text input active',
-    voiceReplyOn: 'VOICE REPLY : ON',
-    voiceReplyOff: 'VOICE REPLY : OFF',
-    voiceReplyMuted: 'VOICE REPLY : OFF (MUTED)',
+    voiceReplyOn: 'OS VOICE : ON',
+    voiceReplyOff: 'OS VOICE : OFF',
+    voiceReplyMuted: 'OS VOICE : MUTED',
     statusListening: 'MIC ACTIVE · SPEAK NOW',
-    statusSpeaking: 'SPEAKING RESPONSE...',
-    statusReady: 'VOICE DIALOGUE READY · KEY [V]',
+    statusSpeaking: 'OS VOICE ACTIVE...',
+    statusReady: 'HOLO-TRANSMISSION READY · KEY [V]',
   },
   ar: {
     eyebrow: 'تحدي كلية العلوم والتقنيات نواكشوط · ذكاء اصطناعي مقتصد محلي',
@@ -74,12 +75,12 @@ const UI_COPY = {
     micIdle: 'تحدّث إلى الأرشيف',
     micListening: 'جارٍ الاستماع...',
     micUnsupported: 'الميكروفون غير مدعوم في هذا المتصفح — الإدخال النصي نشط',
-    voiceReplyOn: 'الرد الصوتي : ON',
-    voiceReplyOff: 'الرد الصوتي : OFF',
-    voiceReplyMuted: 'الرد الصوتي : صامت',
+    voiceReplyOn: 'صوت النظام : ON',
+    voiceReplyOff: 'صوت النظام : OFF',
+    voiceReplyMuted: 'صوت النظام : صامت',
     statusListening: 'الميكروفون نشط · تحدّث الآن',
     statusSpeaking: 'جارٍ نطق الإجابة...',
-    statusReady: 'الحوار الصوتي جاهز · مفتاح [V]',
+    statusReady: 'البث الصوتي الهولوغرافي جاهز · [V]',
   },
 }
 
@@ -193,11 +194,13 @@ export function FrugalAssistant() {
   const inputRef = useRef(null)
   const mountedRef = useRef(true)
   const handledVoiceNonceRef = useRef(0)
+  const handledForgeNonceRef = useRef(0)
   const speakTimerRef = useRef(null)
   const titleId = useId()
 
   const isGuideOpen = useArchiveStore((state) => state.isGuideOpen)
   const guideVoiceNonce = useArchiveStore((state) => state.guideVoiceNonce)
+  const forgeGuidePayload = useArchiveStore((state) => state.forgeGuidePayload)
   const isMuted = useArchiveStore((state) => state.isMuted)
   const setGuideOpen = useArchiveStore((state) => state.setGuideOpen)
 
@@ -208,7 +211,8 @@ export function FrugalAssistant() {
     typeof navigator !== 'undefined' ? navigator.onLine : true,
   )
   const [lastLatencyMs, setLastLatencyMs] = useState(0.18)
-  const [voiceReplyEnabled, setVoiceReplyEnabled] = useState(true)
+  // Désactivé par défaut (mode HOLO-TRANSMISSION Web Audio) ; activable à la demande via "VOIX OS"
+  const [voiceReplyEnabled, setVoiceReplyEnabled] = useState(false)
   const [isListening, setIsListening] = useState(false)
   const [isSpeaking, setIsSpeaking] = useState(false)
   const [interimText, setInterimText] = useState('')
@@ -360,9 +364,13 @@ export function FrugalAssistant() {
         },
       ])
       setQuery('')
-      speakResponse(result.text, targetLang)
+      if (voiceReplyEnabled && !isMuted) {
+        speakResponse(result.text, targetLang)
+      } else {
+        soundEngine.playHoloTransmission(0.65)
+      }
     },
-    [lang, speakResponse],
+    [lang, voiceReplyEnabled, isMuted, speakResponse],
   )
 
   const startVoiceCapture = useCallback(
@@ -426,6 +434,34 @@ export function FrugalAssistant() {
     }
     return undefined
   }, [isGuideOpen, guideVoiceNonce, micSupported])
+
+  // Reçoit une synthèse envoyée depuis la Forge d'Avenir 2046 ("ENVOYER AU GUIDE IA")
+  useEffect(() => {
+    if (!isGuideOpen || !forgeGuidePayload) return undefined
+    if (handledForgeNonceRef.current === forgeGuidePayload.nonce) return undefined
+    handledForgeNonceRef.current = forgeGuidePayload.nonce
+
+    const timerId = window.setTimeout(() => {
+      if (!mountedRef.current) return
+      const { code, title, year, summary, pair, impact } = forgeGuidePayload
+      const userLine = `Analyse de synthèse Forge [${code}] : ${title} (${year})`
+      const replyLine = `Synthèse validée (${pair[0]} + ${pair[1]}) — ${summary} Indices projetés : Écologie ${impact.ecologie} %, Santé ${impact.sante} %, Accessibilité ${impact.accessibilite} %.`
+      setMessages((prev) => [
+        ...prev.slice(-6),
+        { id: `u-forge-${Date.now()}`, role: 'user', text: userLine },
+        {
+          id: `a-forge-${Date.now() + 1}`,
+          role: 'assistant',
+          text: replyLine,
+          sourceId: code,
+          latencyMs: 0.14,
+        },
+      ])
+      soundEngine.playHoloTransmission(0.75)
+    }, 20)
+
+    return () => window.clearTimeout(timerId)
+  }, [isGuideOpen, forgeGuidePayload])
 
   const copy = UI_COPY[lang]
   const isRtl = lang === 'ar'

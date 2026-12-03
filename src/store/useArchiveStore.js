@@ -21,9 +21,12 @@ function computeExhibitApproach(exhibit) {
 
 export const useArchiveStore = create((set, get) => ({
   hasEntered: false,
+  introDone: false,
   isCinematicPlaying: false,
   cinematicStartedAt: 0,
   cinematicFadeOut: false,
+  eraMode: '2046',
+  chronoShiftAt: 0,
   teleportState: null,
   isMuted: false,
   isComplete: false,
@@ -34,6 +37,8 @@ export const useArchiveStore = create((set, get) => ({
   isIotOpen: false,
   isCasinoOpen: false,
   isLasergameOpen: false,
+  isForgeOpen: false,
+  forgeGuidePayload: null,
   is404Open: false,
   recenterNonce: 0,
   selectedExhibit: null,
@@ -50,6 +55,7 @@ export const useArchiveStore = create((set, get) => ({
     soundEngine.startCinematicScore()
     set({
       hasEntered: true,
+      introDone: false,
       isCinematicPlaying: true,
       cinematicStartedAt: performance.now(),
       cinematicFadeOut: false,
@@ -65,6 +71,7 @@ export const useArchiveStore = create((set, get) => ({
     soundEngine.startCinematicScore()
     set((state) => ({
       hasEntered: true,
+      introDone: false,
       isCinematicPlaying: true,
       cinematicStartedAt: performance.now(),
       cinematicFadeOut: false,
@@ -75,6 +82,7 @@ export const useArchiveStore = create((set, get) => ({
       isIotOpen: false,
       isCasinoOpen: false,
       isLasergameOpen: false,
+      isForgeOpen: false,
       selectedExhibit: null,
       recenterNonce: state.recenterNonce + 1,
     }))
@@ -83,10 +91,27 @@ export const useArchiveStore = create((set, get) => ({
   finishCinematic: () => {
     narratorEngine.stop()
     soundEngine.stopCinematicScore()
-    set({ isCinematicPlaying: false, cinematicFadeOut: true })
+    set((state) => ({
+      hasEntered: true,
+      introDone: true,
+      isCinematicPlaying: false,
+      cinematicFadeOut: true,
+      recenterNonce: state.recenterNonce + 1,
+    }))
     setTimeout(() => {
       set({ cinematicFadeOut: false })
-    }, 650)
+    }, 600)
+  },
+
+  toggleEraMode: () => {
+    const state = get()
+    if (!state.introDone || state.isCinematicPlaying || state.teleportState) return
+    const nextEra = state.eraMode === '2046' ? '2026' : '2046'
+    soundEngine.playChronoShift(nextEra)
+    set({
+      eraMode: nextEra,
+      chronoShiftAt: performance.now(),
+    })
   },
 
   setMuted: (muted) => {
@@ -112,6 +137,7 @@ export const useArchiveStore = create((set, get) => ({
       isIotOpen: open ? false : state.isIotOpen,
       isCasinoOpen: open ? false : state.isCasinoOpen,
       isLasergameOpen: open ? false : state.isLasergameOpen,
+      isForgeOpen: open ? false : state.isForgeOpen,
     })),
 
   toggleIndex: () =>
@@ -125,6 +151,7 @@ export const useArchiveStore = create((set, get) => ({
         isIotOpen: nextOpen ? false : state.isIotOpen,
         isCasinoOpen: nextOpen ? false : state.isCasinoOpen,
         isLasergameOpen: nextOpen ? false : state.isLasergameOpen,
+        isForgeOpen: nextOpen ? false : state.isForgeOpen,
       }
     }),
 
@@ -137,6 +164,7 @@ export const useArchiveStore = create((set, get) => ({
       isIotOpen: open ? false : state.isIotOpen,
       isCasinoOpen: open ? false : state.isCasinoOpen,
       isLasergameOpen: open ? false : state.isLasergameOpen,
+      isForgeOpen: open ? false : state.isForgeOpen,
     })),
 
   openGuideVoice: () =>
@@ -149,6 +177,7 @@ export const useArchiveStore = create((set, get) => ({
       isIotOpen: false,
       isCasinoOpen: false,
       isLasergameOpen: false,
+      isForgeOpen: false,
     })),
 
   toggleGuide: () =>
@@ -162,6 +191,7 @@ export const useArchiveStore = create((set, get) => ({
         isIotOpen: nextOpen ? false : state.isIotOpen,
         isCasinoOpen: nextOpen ? false : state.isCasinoOpen,
         isLasergameOpen: nextOpen ? false : state.isLasergameOpen,
+        isForgeOpen: nextOpen ? false : state.isForgeOpen,
       }
     }),
 
@@ -174,6 +204,7 @@ export const useArchiveStore = create((set, get) => ({
       isGuideOpen: open ? false : state.isGuideOpen,
       isCasinoOpen: open ? false : state.isCasinoOpen,
       isLasergameOpen: open ? false : state.isLasergameOpen,
+      isForgeOpen: open ? false : state.isForgeOpen,
     })),
 
   toggleIot: () =>
@@ -187,6 +218,7 @@ export const useArchiveStore = create((set, get) => ({
         isGuideOpen: nextOpen ? false : state.isGuideOpen,
         isCasinoOpen: nextOpen ? false : state.isCasinoOpen,
         isLasergameOpen: nextOpen ? false : state.isLasergameOpen,
+        isForgeOpen: nextOpen ? false : state.isForgeOpen,
       }
     }),
 
@@ -199,6 +231,7 @@ export const useArchiveStore = create((set, get) => ({
       isGuideOpen: open ? false : state.isGuideOpen,
       isIotOpen: open ? false : state.isIotOpen,
       isLasergameOpen: open ? false : state.isLasergameOpen,
+      isForgeOpen: open ? false : state.isForgeOpen,
     })),
 
   toggleCasino: () =>
@@ -212,6 +245,7 @@ export const useArchiveStore = create((set, get) => ({
         isGuideOpen: nextOpen ? false : state.isGuideOpen,
         isIotOpen: nextOpen ? false : state.isIotOpen,
         isLasergameOpen: nextOpen ? false : state.isLasergameOpen,
+        isForgeOpen: nextOpen ? false : state.isForgeOpen,
       }
     }),
 
@@ -224,6 +258,7 @@ export const useArchiveStore = create((set, get) => ({
       isGuideOpen: open ? false : state.isGuideOpen,
       isIotOpen: open ? false : state.isIotOpen,
       isCasinoOpen: open ? false : state.isCasinoOpen,
+      isForgeOpen: open ? false : state.isForgeOpen,
     })),
 
   toggleLasergame: () =>
@@ -237,8 +272,55 @@ export const useArchiveStore = create((set, get) => ({
         isGuideOpen: nextOpen ? false : state.isGuideOpen,
         isIotOpen: nextOpen ? false : state.isIotOpen,
         isCasinoOpen: nextOpen ? false : state.isCasinoOpen,
+        isForgeOpen: nextOpen ? false : state.isForgeOpen,
       }
     }),
+
+  setForgeOpen: (open) =>
+    set((state) => ({
+      isForgeOpen: Boolean(open),
+      selectedExhibit: open ? null : state.selectedExhibit,
+      isIndexOpen: open ? false : state.isIndexOpen,
+      isEpilogueOpen: open ? false : state.isEpilogueOpen,
+      isGuideOpen: open ? false : state.isGuideOpen,
+      isIotOpen: open ? false : state.isIotOpen,
+      isCasinoOpen: open ? false : state.isCasinoOpen,
+      isLasergameOpen: open ? false : state.isLasergameOpen,
+    })),
+
+  toggleForge: () =>
+    set((state) => {
+      const nextOpen = !state.isForgeOpen
+      return {
+        isForgeOpen: nextOpen,
+        selectedExhibit: nextOpen ? null : state.selectedExhibit,
+        isIndexOpen: nextOpen ? false : state.isIndexOpen,
+        isEpilogueOpen: nextOpen ? false : state.isEpilogueOpen,
+        isGuideOpen: nextOpen ? false : state.isGuideOpen,
+        isIotOpen: nextOpen ? false : state.isIotOpen,
+        isCasinoOpen: nextOpen ? false : state.isCasinoOpen,
+        isLasergameOpen: nextOpen ? false : state.isLasergameOpen,
+      }
+    }),
+
+  sendSynthesisToGuide: (synthesis) => {
+    if (!synthesis) return
+    set({
+      isForgeOpen: false,
+      isGuideOpen: true,
+      forgeGuidePayload: {
+        ...synthesis,
+        nonce: Date.now() + Math.random(),
+      },
+      selectedExhibit: null,
+      isIndexOpen: false,
+      isEpilogueOpen: false,
+      isIotOpen: false,
+      isCasinoOpen: false,
+      isLasergameOpen: false,
+      isForgeOpen: false,
+    })
+  },
 
   set404Open: (open) =>
     set((state) => ({
@@ -250,6 +332,7 @@ export const useArchiveStore = create((set, get) => ({
       isIotOpen: open ? false : state.isIotOpen,
       isCasinoOpen: open ? false : state.isCasinoOpen,
       isLasergameOpen: open ? false : state.isLasergameOpen,
+      isForgeOpen: open ? false : state.isForgeOpen,
     })),
 
   startTeleport: ({ destinationLabel, targetPos, targetYaw }) => {
@@ -266,6 +349,7 @@ export const useArchiveStore = create((set, get) => ({
       },
       isCasinoOpen: false,
       isLasergameOpen: false,
+      isForgeOpen: false,
       isIndexOpen: false,
       isGuideOpen: false,
       isIotOpen: false,
@@ -304,6 +388,7 @@ export const useArchiveStore = create((set, get) => ({
       isIotOpen: false,
       isCasinoOpen: false,
       isLasergameOpen: false,
+      isForgeOpen: false,
     })
   },
 
@@ -318,6 +403,7 @@ export const useArchiveStore = create((set, get) => ({
       isIotOpen: false,
       isCasinoOpen: false,
       isLasergameOpen: false,
+      isForgeOpen: false,
       selectedExhibit: null,
     })),
 
@@ -325,7 +411,9 @@ export const useArchiveStore = create((set, get) => ({
     set((state) => ({
       discoveredIds: [],
       isComplete: false,
+      introDone: true,
       isCinematicPlaying: false,
+      eraMode: '2046',
       teleportState: null,
       selectedExhibit: null,
       hoveredExhibit: null,
@@ -363,6 +451,7 @@ export const useArchiveStore = create((set, get) => ({
         isIotOpen: false,
         isCasinoOpen: false,
         isLasergameOpen: false,
+        isForgeOpen: false,
         discoveredIds: nextDiscovered,
         isComplete: nextComplete,
       }

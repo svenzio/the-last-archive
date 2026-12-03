@@ -78,12 +78,30 @@ test.describe('THE LAST ARCHIVE — Parcours critique + Défis FST, myDiL & CGI'
       })
       .toBeGreaterThan(7.5)
 
-    // Avance légèrement dans la galerie lumineuse pour capturer les mains FPS, cartels 3D & anneaux verrière
+    // Avance librement SANS Pointer Lock (ZQSD actif dès introDone === true) + capture 2046
+    const beforeWalkZ = await page.evaluate(() => window.__CAMERA_DEBUG__.getState().pos[2])
     await page.keyboard.down('KeyW')
-    await page.waitForTimeout(550)
-    await page.keyboard.up('KeyW')
-    await page.waitForTimeout(250)
+    try {
+      await expect
+        .poll(() => page.evaluate(() => window.__CAMERA_DEBUG__.getState().pos[2]), {
+          timeout: 6_000,
+        })
+        .toBeLessThan(beforeWalkZ - 0.15)
+    } finally {
+      await page.keyboard.up('KeyW')
+    }
+    await page.waitForTimeout(200)
     await page.screenshot({ path: 'tests/screenshots/luminous-museum-fps.png' })
+
+    // 3b. MÉCANIQUE SIGNATURE : CHRONO-SHIFT 2046 <-> 2026 en temps réel (touche X)
+    await expect(page.locator('.hud-sector')).toContainText('ÉPOQUE 2046')
+    await page.keyboard.press('KeyX')
+    await expect(page.locator('.hud-sector')).toContainText('ÉPOQUE 2026')
+    await page.waitForTimeout(850)
+    await page.screenshot({ path: 'tests/screenshots/chrono-shift-2026.png' })
+    await page.keyboard.press('KeyX')
+    await expect(page.locator('.hud-sector')).toContainText('ÉPOQUE 2046')
+    await page.waitForTimeout(600)
 
     // 4. DÉFI CGI — CHRONO-BLUFF 2046 (touche C) : manche complète de 3 cartes + Roue du Destin
     await page.keyboard.press('KeyC')
@@ -122,15 +140,15 @@ test.describe('THE LAST ARCHIVE — Parcours critique + Défis FST, myDiL & CGI'
     await expect(guideDialog.locator('.frugal-wave-canvas')).toBeVisible()
     await expect(guideDialog.locator('.frugal-mic-btn')).toBeVisible()
 
-    // Vérifie le toggle RÉPONSE VOCALE : ON / OFF
+    // Vérifie le toggle optionnel VOIX OS : OFF (par défaut) -> ON -> OFF
     const voiceToggle = guideDialog.locator('.frugal-voice-toggle')
-    await expect(voiceToggle).toContainText('RÉPONSE VOCALE : ON')
-    await expect(voiceToggle).toHaveAttribute('aria-pressed', 'true')
-    await voiceToggle.click()
-    await expect(voiceToggle).toContainText('RÉPONSE VOCALE : OFF')
+    await expect(voiceToggle).toContainText('VOIX OS : OFF')
     await expect(voiceToggle).toHaveAttribute('aria-pressed', 'false')
     await voiceToggle.click()
-    await expect(voiceToggle).toContainText('RÉPONSE VOCALE : ON')
+    await expect(voiceToggle).toContainText('VOIX OS : ON')
+    await expect(voiceToggle).toHaveAttribute('aria-pressed', 'true')
+    await voiceToggle.click()
+    await expect(voiceToggle).toContainText('VOIX OS : OFF')
 
     await guideDialog.locator('.frugal-input').fill('CRISPR-Cas9')
     await guideDialog.locator('.frugal-input-form button[type="submit"]').click()
@@ -172,6 +190,31 @@ test.describe('THE LAST ARCHIVE — Parcours critique + Défis FST, myDiL & CGI'
     await page.screenshot({ path: 'tests/screenshots/dedale-lasergame.png' })
     await dedaleDialog.locator('.archive-sheet__footer .archive-close-btn').click()
     await expect(dedaleDialog).toHaveCount(0)
+
+    // 6c. MÉCANIQUE SIGNATURE : FORGE D'AVENIR 2046 (touche F) — synthèse combinatoire + envoi au Guide IA
+    await page.keyboard.press('KeyF')
+    const forgeDialog = page.locator('dialog.forge-dialog[open]')
+    await expect(forgeDialog).toBeVisible()
+    await expect(forgeDialog.locator('.archive-sheet__title')).toHaveText("FORGE D'AVENIR 2046")
+    await forgeDialog.locator('.forge-exhibit-btn').nth(0).click() // CRISPR-Cas9
+    await forgeDialog.locator('.forge-exhibit-btn').nth(2).click() // IA Frugale & Open-Source
+    await forgeDialog.locator('.forge-synth-btn').click()
+
+    await expect(forgeDialog.locator('.forge-result__title')).toHaveText(
+      'Médecine Préventive de Poche',
+      { timeout: 3_000 },
+    )
+    await expect(forgeDialog.locator('.forge-result__code')).toHaveText('[SYN-2046-02]')
+    await expect(forgeDialog.locator('.forge-counter')).toContainText('1 / 10')
+    await page.screenshot({ path: 'tests/screenshots/future-forge-2046.png' })
+
+    // Envoi direct vers le Guide IA hors ligne
+    await forgeDialog.locator('.forge-guide-btn').click()
+    await expect(forgeDialog).toHaveCount(0)
+    await expect(guideDialog).toBeVisible()
+    await expect(guideDialog.locator('.frugal-thread')).toContainText('[SYN-2046-02]')
+    await guideDialog.locator('.archive-close-btn').click()
+    await expect(guideDialog).toHaveCount(0)
 
     // 7. Index -> Hyper-Saut Temporel ("S'y rendre") + Easter Egg 404 -> Retour au musée
     await page.keyboard.press('Tab')
@@ -215,7 +258,7 @@ test.describe('THE LAST ARCHIVE — Parcours critique + Défis FST, myDiL & CGI'
     // 8. Consultation centrale [2012] CRISPR-Cas9 + complétion 5/5 + Épilogue RIP Tiago
     const memoryLabel = page.locator('.hud-memory__label')
     const archiveDialog = page.locator(
-      'dialog.archive-dialog[open]:not(.archive-index-dialog):not(.epilogue-dialog):not(.frugal-dialog):not(.iot-dialog):not(.casino-dialog):not(.dedale-dialog)',
+      'dialog.archive-dialog[open]:not(.archive-index-dialog):not(.epilogue-dialog):not(.frugal-dialog):not(.iot-dialog):not(.casino-dialog):not(.dedale-dialog):not(.forge-dialog)',
     )
     await expect(async () => {
       await page.keyboard.press('KeyE')

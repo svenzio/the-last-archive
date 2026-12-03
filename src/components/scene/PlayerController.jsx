@@ -12,6 +12,8 @@ const DEFAULT_FOV = 60
 const TELEPORT_PEAK_FOV = 92
 const TELEPORT_PEAK_SEC = 0.55
 const TELEPORT_DURATION_SEC = 1.15
+const CHRONO_SHIFT_FOV_SEC = 0.45
+const CHRONO_SHIFT_PEAK_FOV = 74
 const PORTAL_COOLDOWN_MS = 3000
 const MOUSE_SENSITIVITY = 0.0022
 const MAX_PITCH = 1.35 // ~±77° : empêche tout retournement / gimbal lock
@@ -107,6 +109,8 @@ export function PlayerController() {
     speed: 0,
     cinematicSec: 0,
     interactAt: 0,
+    chronoShiftAt: 0,
+    eraMode: '2046',
   })
 
   const keysRef = useRef({
@@ -115,6 +119,13 @@ export function PlayerController() {
     left: false,
     right: false,
   })
+
+  const clearKeys = () => {
+    keysRef.current.forward = false
+    keysRef.current.backward = false
+    keysRef.current.left = false
+    keysRef.current.right = false
+  }
 
   const getThree = useThree((state) => state.get)
   const hasEntered = useArchiveStore((state) => state.hasEntered)
@@ -126,6 +137,7 @@ export function PlayerController() {
   const isIotOpen = useArchiveStore((state) => state.isIotOpen)
   const isCasinoOpen = useArchiveStore((state) => state.isCasinoOpen)
   const isLasergameOpen = useArchiveStore((state) => state.isLasergameOpen)
+  const isForgeOpen = useArchiveStore((state) => state.isForgeOpen)
   const is404Open = useArchiveStore((state) => state.is404Open)
   const teleportState = useArchiveStore((state) => state.teleportState)
   const recenterNonce = useArchiveStore((state) => state.recenterNonce)
@@ -186,25 +198,22 @@ export function PlayerController() {
     }
   }, [isCinematicPlaying, hasEntered, getThree])
 
-  // Libère le pointeur et réinitialise les touches de déplacement dès qu'une modale s'ouvre
+  // Libère le pointeur à l'ouverture d'une modale et réinitialise toujours les touches à l'ouverture comme à la fermeture
   useEffect(() => {
+    clearKeys()
     if (
-      selectedExhibit ||
-      isIndexOpen ||
-      isEpilogueOpen ||
-      isGuideOpen ||
-      isIotOpen ||
-      isCasinoOpen ||
-      isLasergameOpen ||
-      is404Open
+      (selectedExhibit ||
+        isIndexOpen ||
+        isEpilogueOpen ||
+        isGuideOpen ||
+        isIotOpen ||
+        isCasinoOpen ||
+        isLasergameOpen ||
+        isForgeOpen ||
+        is404Open) &&
+      document.pointerLockElement
     ) {
-      keysRef.current.forward = false
-      keysRef.current.backward = false
-      keysRef.current.left = false
-      keysRef.current.right = false
-      if (document.pointerLockElement) {
-        document.exitPointerLock()
-      }
+      document.exitPointerLock()
     }
   }, [
     selectedExhibit,
@@ -214,17 +223,15 @@ export function PlayerController() {
     isIotOpen,
     isCasinoOpen,
     isLasergameOpen,
+    isForgeOpen,
     is404Open,
   ])
 
-  // Gère le démarrage (reset touches) et la fin d'un Hyper-Saut (fallback position + FOV 60°)
+  // Gère le démarrage (reset touches) et la fin d'un Hyper-Saut (reset touches + fallback position + FOV 60°)
   useEffect(() => {
+    clearKeys()
     if (teleportState) {
       pendingTeleportRef.current = teleportState
-      keysRef.current.forward = false
-      keysRef.current.backward = false
-      keysRef.current.left = false
-      keysRef.current.right = false
       return
     }
 
@@ -260,6 +267,7 @@ export function PlayerController() {
   // Recentrage rapide demandé depuis l'index jury ou "Recommencer la visite"
   useEffect(() => {
     if (recenterNonce === 0) return
+    clearKeys()
     const { camera } = getThree()
     const body = bodyRef.current
     if (body) {
@@ -281,7 +289,7 @@ export function PlayerController() {
     }
   }, [recenterNonce, getThree])
 
-  // Gestion Pointer Lock manuelle robuste (yawRef/pitchRef clampés + filtre pics > 120px)
+  // Gestion Pointer Lock + fallback clic-gauche glissé (yawRef/pitchRef clampés + filtre pics > 120px)
   useEffect(() => {
     const container = document.getElementById('museum-canvas-container')
 
@@ -298,7 +306,7 @@ export function PlayerController() {
     }
 
     const isOverlayBlocking = (state) =>
-      !state.hasEntered ||
+      !state.introDone ||
       state.isCinematicPlaying ||
       Boolean(state.teleportState) ||
       state.selectedExhibit ||
@@ -308,19 +316,65 @@ export function PlayerController() {
       state.isIotOpen ||
       state.isCasinoOpen ||
       state.isLasergameOpen ||
+      state.isForgeOpen ||
       state.is404Open
 
+    let isDragging = false
+    let dragMoved = false
+    let lastClientX = 0
+    let lastClientY = 0
+
+    const onContainerPointerDown = (event) => {
+      if (event.button !== 0) return
+      if (document.pointerLockElement) return
+      if (isOverlayBlocking(useArchiveStore.getState())) return
+      isDragging = true
+      dragMoved = false
+      lastClientX = event.clientX
+      lastClientY = event.clientY
+    }
+
     const onContainerClick = () => {
+      if (dragMoved) {
+        dragMoved = false
+        return
+      }
       if (isOverlayBlocking(useArchiveStore.getState())) return
       if (!document.pointerLockElement && container?.requestPointerLock) {
-        container.requestPointerLock()
+        try {
+          const maybePromise = container.requestPointerLock()
+          if (maybePromise && typeof maybePromise.catch === 'function') {
+            maybePromise.catch(() => {})
+          }
+        } catch {
+          // Dégradation gracieuse : clic-glissé + ZQSD restent pleinement actifs
+        }
       }
     }
 
     const onMouseMove = (event) => {
-      if (!document.pointerLockElement) return
-      if (isOverlayBlocking(useArchiveStore.getState())) return
-      applyLookDelta(event.movementX || 0, event.movementY || 0)
+      if (isOverlayBlocking(useArchiveStore.getState())) {
+        isDragging = false
+        return
+      }
+      if (document.pointerLockElement) {
+        applyLookDelta(event.movementX || 0, event.movementY || 0)
+        return
+      }
+      if (isDragging) {
+        const dx = event.clientX - lastClientX
+        const dy = event.clientY - lastClientY
+        lastClientX = event.clientX
+        lastClientY = event.clientY
+        if (Math.abs(dx) > 1 || Math.abs(dy) > 1) {
+          dragMoved = true
+          applyLookDelta(dx * 1.15, dy * 1.15)
+        }
+      }
+    }
+
+    const onWindowMouseUp = () => {
+      isDragging = false
     }
 
     const onPointerLockChange = () => {
@@ -352,13 +406,17 @@ export function PlayerController() {
       }
     }
 
+    container?.addEventListener('mousedown', onContainerPointerDown)
     container?.addEventListener('click', onContainerClick)
     document.addEventListener('mousemove', onMouseMove)
+    window.addEventListener('mouseup', onWindowMouseUp)
     document.addEventListener('pointerlockchange', onPointerLockChange)
 
     return () => {
+      container?.removeEventListener('mousedown', onContainerPointerDown)
       container?.removeEventListener('click', onContainerClick)
       document.removeEventListener('mousemove', onMouseMove)
+      window.removeEventListener('mouseup', onWindowMouseUp)
       document.removeEventListener('pointerlockchange', onPointerLockChange)
       if (import.meta.env.DEV && typeof window !== 'undefined') {
         delete window.__CAMERA_DEBUG__
@@ -366,10 +424,10 @@ export function PlayerController() {
     }
   }, [getThree])
 
-  // Gestion clavier ZQSD / WASD / Flèches + E (interaction) + Espace (passer cinématique)
+  // Gestion clavier ZQSD / WASD / Flèches + E (interaction) + Skip infaillible capture:true (Espace / Échap)
   useEffect(() => {
-    const mapCodeToKey = (code) => {
-      switch (code) {
+    const mapEventToMoveKey = (event) => {
+      switch (event.code) {
         case 'KeyW':
         case 'ArrowUp':
           return 'forward'
@@ -383,14 +441,20 @@ export function PlayerController() {
         case 'ArrowRight':
           return 'right'
         default:
-          return null
+          break
       }
+      const k = typeof event.key === 'string' ? event.key.toLowerCase() : ''
+      if (k === 'z' || k === 'w') return 'forward'
+      if (k === 's') return 'backward'
+      if (k === 'q' || k === 'a') return 'left'
+      if (k === 'd') return 'right'
+      return null
     }
 
     const triggerCenterInteract = () => {
       const state = useArchiveStore.getState()
       if (
-        !state.hasEntered ||
+        !state.introDone ||
         state.isCinematicPlaying ||
         Boolean(state.teleportState) ||
         state.selectedExhibit ||
@@ -400,6 +464,7 @@ export function PlayerController() {
         state.isIotOpen ||
         state.isCasinoOpen ||
         state.isLasergameOpen ||
+        state.isForgeOpen ||
         state.is404Open
       ) {
         return
@@ -426,17 +491,33 @@ export function PlayerController() {
     const onKeyDown = (event) => {
       const state = useArchiveStore.getState()
 
-      // Espace passe instantanément la cinématique 4 actes
+      // Skip infaillible en capture:true pendant le Prologue et les 4 actes (Espace ou Échap)
       if (state.isCinematicPlaying) {
-        if (event.code === 'Space' || event.key === ' ') {
+        if (
+          event.code === 'Space' ||
+          event.key === ' ' ||
+          event.code === 'Escape' ||
+          event.key === 'Escape'
+        ) {
           event.preventDefault()
+          event.stopPropagation()
+          clearKeys()
           state.finishCinematic()
         }
         return
       }
 
+      const target = event.target
       if (
-        !state.hasEntered ||
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target?.isContentEditable
+      ) {
+        return
+      }
+
+      if (
+        !state.introDone ||
         Boolean(state.teleportState) ||
         state.selectedExhibit ||
         state.isIndexOpen ||
@@ -445,23 +526,28 @@ export function PlayerController() {
         state.isIotOpen ||
         state.isCasinoOpen ||
         state.isLasergameOpen ||
+        state.isForgeOpen ||
         state.is404Open
       ) {
         return
       }
 
-      const key = mapCodeToKey(event.code)
+      // Déplacement ZQSD / WASD / Flèches actif dès introDone === true (même sans Pointer Lock)
+      const key = mapEventToMoveKey(event)
       if (key) {
+        if (event.code.startsWith('Arrow')) {
+          event.preventDefault()
+        }
         keysRef.current[key] = true
       }
-      if (event.code === 'KeyE') {
+      if (event.code === 'KeyE' || event.key === 'e' || event.key === 'E') {
         playerMotionRef.current.interactAt = performance.now()
         triggerCenterInteract()
       }
     }
 
     const onKeyUp = (event) => {
-      const key = mapCodeToKey(event.code)
+      const key = mapEventToMoveKey(event)
       if (key) {
         keysRef.current[key] = false
       }
@@ -475,22 +561,21 @@ export function PlayerController() {
     }
 
     const onWindowBlur = () => {
-      keysRef.current.forward = false
-      keysRef.current.backward = false
-      keysRef.current.left = false
-      keysRef.current.right = false
+      clearKeys()
     }
 
-    window.addEventListener('keydown', onKeyDown)
-    window.addEventListener('keyup', onKeyUp)
+    window.addEventListener('keydown', onKeyDown, true)
+    window.addEventListener('keyup', onKeyUp, true)
     window.addEventListener('mousedown', onMouseDown)
     window.addEventListener('blur', onWindowBlur)
+    document.addEventListener('visibilitychange', onWindowBlur)
 
     return () => {
-      window.removeEventListener('keydown', onKeyDown)
-      window.removeEventListener('keyup', onKeyUp)
+      window.removeEventListener('keydown', onKeyDown, true)
+      window.removeEventListener('keyup', onKeyUp, true)
       window.removeEventListener('mousedown', onMouseDown)
       window.removeEventListener('blur', onWindowBlur)
+      document.removeEventListener('visibilitychange', onWindowBlur)
     }
   }, [getThree])
 
@@ -508,6 +593,7 @@ export function PlayerController() {
       isIotOpen: iotOpen,
       isCasinoOpen: casinoOpen,
       isLasergameOpen: lasergameOpen,
+      isForgeOpen: forgeOpen,
       is404Open: error404Open,
       teleportState: activeTeleport,
       isComplete: complete,
@@ -658,7 +744,15 @@ export function PlayerController() {
 
     const translation = body.translation()
     const isBlocked =
-      modalOpen || indexOpen || epilogueOpen || guideOpen || iotOpen || casinoOpen || lasergameOpen || error404Open
+      modalOpen ||
+      indexOpen ||
+      epilogueOpen ||
+      guideOpen ||
+      iotOpen ||
+      casinoOpen ||
+      lasergameOpen ||
+      forgeOpen ||
+      error404Open
 
     if (isBlocked) {
       const vel = body.linvel()
@@ -691,12 +785,25 @@ export function PlayerController() {
       horizSpeed = MOVE_SPEED
       bobPhaseRef.current += dt * 9.5
       bobAmountRef.current = THREE.MathUtils.damp(bobAmountRef.current, 1, 7, dt)
+      body.wakeUp?.()
     } else {
       bobAmountRef.current = THREE.MathUtils.damp(bobAmountRef.current, 0, 8, dt)
     }
 
     const currentVel = body.linvel()
     body.setLinvel({ x: _moveDir.x, y: currentVel.y, z: _moveDir.z }, true)
+
+    // Impulsion FOV rapide (0,45 s) lors d'un CHRONO-SHIFT 2026 <-> 2046
+    const shiftAge = state.chronoShiftAt > 0 ? (performance.now() - state.chronoShiftAt) / 1000 : 99
+    let desiredFov = DEFAULT_FOV
+    if (shiftAge >= 0 && shiftAge < CHRONO_SHIFT_FOV_SEC) {
+      const pulse = Math.sin((shiftAge / CHRONO_SHIFT_FOV_SEC) * Math.PI)
+      desiredFov = DEFAULT_FOV + (CHRONO_SHIFT_PEAK_FOV - DEFAULT_FOV) * pulse
+    }
+    if (Math.abs(camera.fov - desiredFov) > 0.02) {
+      camera.fov = desiredFov
+      camera.updateProjectionMatrix()
+    }
 
     const headBobY = Math.sin(bobPhaseRef.current) * 0.024 * bobAmountRef.current
     camera.position.set(translation.x, translation.y + EYE_OFFSET_Y + headBobY, translation.z)
@@ -708,6 +815,8 @@ export function PlayerController() {
     playerMotionRef.current.yaw = yawRef.current
     playerMotionRef.current.pitch = pitchRef.current
     playerMotionRef.current.speed = horizSpeed
+    playerMotionRef.current.chronoShiftAt = state.chronoShiftAt
+    playerMotionRef.current.eraMode = state.eraMode
     flushBodySync()
 
     // Déclencheur bidirectionnel du Portail Nord (5/5) vers/depuis le Sanctuaire (cooldown 3 s)
@@ -767,7 +876,7 @@ export function PlayerController() {
         linearDamping={4}
         name="player-capsule"
       >
-        <CapsuleCollider args={[0.55, 0.35]} />
+        <CapsuleCollider args={[0.55, 0.35]} friction={0} />
       </RigidBody>
 
       <PlayerBody motionRef={playerMotionRef} syncRef={bodySyncRef} />

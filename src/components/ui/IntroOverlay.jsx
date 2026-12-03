@@ -21,13 +21,15 @@ export function IntroOverlay() {
   const finishCinematic = useArchiveStore((state) => state.finishCinematic)
 
   const [elapsedSec, setElapsedSec] = useState(0)
-  const lastSpokenActRef = useRef(-1)
+  const lastTransmittedActRef = useRef(-1)
+  const lastTypedStepRef = useRef(0)
   const anomalySoundPlayedRef = useRef(false)
 
-  // Synchronisation fluide du Prologue 6 s + 4 Actes + voix-off FR (hors useFrame)
+  // Synchronisation fluide du Prologue 6 s + 4 Actes + mode audio HOLO-TRANSMISSION Web Audio (zéro voix robotique)
   useEffect(() => {
     if (!isCinematicPlaying) {
-      lastSpokenActRef.current = -1
+      lastTransmittedActRef.current = -1
+      lastTypedStepRef.current = 0
       anomalySoundPlayedRef.current = false
       return undefined
     }
@@ -36,6 +38,15 @@ export function IntroOverlay() {
       const elapsed = Math.max(0, (performance.now() - cinematicStartedAt) / 1000)
       setElapsedSec(elapsed)
 
+      // Micro-impulsions cristallines pendant l'écriture du terminal 2026
+      if (elapsed >= 0.15 && elapsed <= 2.55) {
+        const step = Math.floor((elapsed - 0.15) * 6)
+        if (step > lastTypedStepRef.current) {
+          lastTypedStepRef.current = step
+          soundEngine.playPrologueTick()
+        }
+      }
+
       if (elapsed >= 3.4 && !anomalySoundPlayedRef.current) {
         anomalySoundPlayedRef.current = true
         soundEngine.playActTransition()
@@ -43,12 +54,12 @@ export function IntroOverlay() {
 
       if (elapsed >= PROLOGUE_DURATION) {
         const act = getActForElapsed(elapsed)
-        if (lastSpokenActRef.current !== act.index) {
-          if (lastSpokenActRef.current !== -1) {
+        if (lastTransmittedActRef.current !== act.index) {
+          if (lastTransmittedActRef.current !== -1) {
             soundEngine.playActTransition()
           }
-          lastSpokenActRef.current = act.index
-          narratorEngine.speak(act.voiceover, { lang: 'fr-FR' })
+          lastTransmittedActRef.current = act.index
+          soundEngine.playHoloTransmission(1)
         }
       }
     }
@@ -229,7 +240,7 @@ export function IntroOverlay() {
           >
             ENTRER DANS L&apos;ARCHIVE
           </button>
-          <span className="intro-audio-note">PROLOGUE 2026→2046 · CINÉMATIQUE &amp; VOIX-OFF</span>
+          <span className="intro-audio-note">PROLOGUE 2026→2046 · HOLO-TRANSMISSION WEB AUDIO</span>
         </div>
       </div>
     </section>

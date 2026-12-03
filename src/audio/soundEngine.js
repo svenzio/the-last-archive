@@ -259,6 +259,174 @@ class ProceduralSoundEngine {
     })
   }
 
+  // Mode audio « HOLO-TRANSMISSION » (façon Portal / Mass Effect — zéro voix robotique OS)
+  playHoloTransmission(intensity = 1) {
+    const ctx = this._ensureContext()
+    if (!ctx || !this.masterGain) return
+
+    const now = ctx.currentTime
+    const filter = ctx.createBiquadFilter()
+    filter.type = 'bandpass'
+    filter.frequency.setValueAtTime(1450, now)
+    filter.Q.setValueAtTime(1.2, now)
+    filter.connect(this.masterGain)
+
+    // Micro-impulsions cristallines douces synchronisées à l'apparition des sous-titres
+    const pulses = [
+      { delay: 0.0, freq: 587.33, dur: 0.22, gain: 0.032 },
+      { delay: 0.075, freq: 880.0, dur: 0.24, gain: 0.028 },
+      { delay: 0.16, freq: 1174.66, dur: 0.3, gain: 0.024 },
+      { delay: 0.26, freq: 1318.51, dur: 0.38, gain: 0.02 },
+    ]
+
+    pulses.forEach(({ delay, freq, dur, gain }) => {
+      const t0 = now + delay
+      const osc = ctx.createOscillator()
+      const env = ctx.createGain()
+      osc.type = 'sine'
+      osc.frequency.setValueAtTime(freq, t0)
+      env.gain.setValueAtTime(0.0001, t0)
+      env.gain.linearRampToValueAtTime(gain * intensity, t0 + 0.016)
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur)
+      osc.connect(env)
+      env.connect(filter)
+      osc.start(t0)
+      osc.stop(t0 + dur + 0.02)
+    })
+  }
+
+  // Micro-impulsion douce pour l'écriture terminal du Prologue 2026
+  playPrologueTick() {
+    const ctx = this._ensureContext()
+    if (!ctx || !this.masterGain) return
+
+    const now = ctx.currentTime
+    const osc = ctx.createOscillator()
+    const env = ctx.createGain()
+    osc.type = 'triangle'
+    osc.frequency.setValueAtTime(1320 + Math.random() * 140, now)
+    env.gain.setValueAtTime(0.0001, now)
+    env.gain.linearRampToValueAtTime(0.012, now + 0.004)
+    env.gain.exponentialRampToValueAtTime(0.0001, now + 0.035)
+    osc.connect(env)
+    env.connect(this.masterGain)
+    osc.start(now)
+    osc.stop(now + 0.04)
+  }
+
+  // Onde de choc sonore « CHRONO-SHIFT 2026 <-> 2046 » (100 % Web Audio API)
+  playChronoShift(toEra = '2026') {
+    const ctx = this._ensureContext()
+    if (!ctx || !this.masterGain) return
+
+    const now = ctx.currentTime
+    const toPast = toEra === '2026'
+
+    // 1. Impact sub-basse de distorsion temporelle
+    const sub = ctx.createOscillator()
+    const subGain = ctx.createGain()
+    sub.type = 'sine'
+    sub.frequency.setValueAtTime(toPast ? 96 : 62, now)
+    sub.frequency.exponentialRampToValueAtTime(toPast ? 34 : 118, now + 0.42)
+    subGain.gain.setValueAtTime(0.0001, now)
+    subGain.gain.linearRampToValueAtTime(0.14, now + 0.03)
+    subGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.48)
+    sub.connect(subGain)
+    subGain.connect(this.masterGain)
+    sub.start(now)
+    sub.stop(now + 0.5)
+
+    // 2. Balayage de phase cristallin descendant (2026 faille) ou ascendant (2046 atrium solaire)
+    const sweepFilter = ctx.createBiquadFilter()
+    sweepFilter.type = 'bandpass'
+    sweepFilter.Q.setValueAtTime(3.2, now)
+    sweepFilter.frequency.setValueAtTime(toPast ? 1850 : 320, now)
+    sweepFilter.frequency.exponentialRampToValueAtTime(toPast ? 260 : 2100, now + 0.42)
+    sweepFilter.connect(this.masterGain)
+
+    const sweep = ctx.createOscillator()
+    const sweepGain = ctx.createGain()
+    sweep.type = 'sawtooth'
+    sweep.frequency.setValueAtTime(toPast ? 520 : 196, now)
+    sweep.frequency.exponentialRampToValueAtTime(toPast ? 130 : 587.33, now + 0.42)
+    sweepGain.gain.setValueAtTime(0.0001, now)
+    sweepGain.gain.linearRampToValueAtTime(0.048, now + 0.05)
+    sweepGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.46)
+    sweep.connect(sweepGain)
+    sweepGain.connect(sweepFilter)
+    sweep.start(now)
+    sweep.stop(now + 0.48)
+
+    // 3. Accord harmonique de signature d'époque
+    const chord = toPast ? [220, 329.63, 466.16] : [440, 659.25, 880]
+    chord.forEach((freq, i) => {
+      const t0 = now + 0.06 + i * 0.04
+      const osc = ctx.createOscillator()
+      const env = ctx.createGain()
+      osc.type = 'triangle'
+      osc.frequency.setValueAtTime(freq, t0)
+      env.gain.setValueAtTime(0.0001, t0)
+      env.gain.linearRampToValueAtTime(0.026, t0 + 0.025)
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.45)
+      osc.connect(env)
+      env.connect(this.masterGain)
+      osc.start(t0)
+      osc.stop(t0 + 0.48)
+    })
+  }
+
+  // Son de fusion combinatoire « FORGE D'AVENIR 2046 » (0,85 s, 100 % Web Audio API)
+  playForgeSynthesis() {
+    const ctx = this._ensureContext()
+    if (!ctx || !this.masterGain) return
+
+    const now = ctx.currentTime
+    const filter = ctx.createBiquadFilter()
+    filter.type = 'bandpass'
+    filter.Q.setValueAtTime(2.6, now)
+    filter.frequency.setValueAtTime(280, now)
+    filter.frequency.exponentialRampToValueAtTime(1950, now + 0.56)
+    filter.connect(this.masterGain)
+
+    // Deux faisceaux harmoniques qui convergent vers 440 Hz au point de fusion (0,56 s)
+    const beams = [
+      { f0: 220, f1: 440, type: 'triangle', peak: 0.05 },
+      { f0: 660, f1: 440, type: 'sine', peak: 0.045 },
+    ]
+    beams.forEach(({ f0, f1, type, peak }) => {
+      const osc = ctx.createOscillator()
+      const env = ctx.createGain()
+      osc.type = type
+      osc.frequency.setValueAtTime(f0, now)
+      osc.frequency.exponentialRampToValueAtTime(f1, now + 0.56)
+      env.gain.setValueAtTime(0.0001, now)
+      env.gain.linearRampToValueAtTime(peak, now + 0.44)
+      env.gain.exponentialRampToValueAtTime(0.0001, now + 0.62)
+      osc.connect(env)
+      env.connect(filter)
+      osc.start(now)
+      osc.stop(now + 0.64)
+    })
+
+    // Éclosion cristalline au moment de la révélation (t = 0,56 s)
+    const revealAt = now + 0.54
+    const revealChord = [587.33, 739.99, 880.0, 1174.66]
+    revealChord.forEach((freq, i) => {
+      const t0 = revealAt + i * 0.025
+      const osc = ctx.createOscillator()
+      const env = ctx.createGain()
+      osc.type = 'sine'
+      osc.frequency.setValueAtTime(freq, t0)
+      env.gain.setValueAtTime(0.0001, t0)
+      env.gain.linearRampToValueAtTime(0.032, t0 + 0.02)
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.55)
+      osc.connect(env)
+      env.connect(this.masterGain)
+      osc.start(t0)
+      osc.stop(t0 + 0.58)
+    })
+  }
+
   setMuted(muted) {
     this.muted = Boolean(muted)
     if (!this.ctx || !this.masterGain) return

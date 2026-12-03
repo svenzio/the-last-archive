@@ -1178,7 +1178,7 @@ export function ArchiveVideoPlayer({ exhibit }) {
               strokeLinecap="round"
             />
           </svg>
-          <span>{isMuted ? 'VOIX-OFF · MUET' : isVoiceActive ? 'VOIX-OFF · ON' : 'VOIX-OFF'}</span>
+          <span>{isMuted ? 'VOIX OS · MUET' : isVoiceActive ? 'VOIX OS · ON' : 'VOIX OS'}</span>
         </button>
       </figcaption>
     </figure>

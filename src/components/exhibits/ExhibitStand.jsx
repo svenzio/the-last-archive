@@ -320,20 +320,22 @@ export function ExhibitStand({ exhibit }) {
 
   useFrame((state, delta) => {
     const elapsed = state.clock.elapsedTime
-    const discoveredCount = useArchiveStore.getState().discoveredIds.length
+    const storeState = useArchiveStore.getState()
+    const discoveredCount = storeState.discoveredIds.length
+    const is2026 = storeState.eraMode === '2026'
     const stability = Math.min(1, 0.2 + discoveredCount * 0.16)
-    const instability = 1 - stability
+    const instability = (1 - stability) + (is2026 ? 0.65 : 0)
 
     if (primaryMatRef.current) {
-      primaryMatRef.current.uTime = elapsed
-      primaryMatRef.current.uGlitchStrength = 0.012 + instability * 0.072
+      primaryMatRef.current.uTime = elapsed * (is2026 ? 1.55 : 1.0)
+      primaryMatRef.current.uGlitchStrength = 0.008 + instability * 0.068
     }
     if (secondaryMatRef.current) {
-      secondaryMatRef.current.uTime = elapsed * 1.2
-      secondaryMatRef.current.uGlitchStrength = 0.009 + instability * 0.058
+      secondaryMatRef.current.uTime = elapsed * (is2026 ? 1.85 : 1.15)
+      secondaryMatRef.current.uGlitchStrength = 0.006 + instability * 0.052
     }
     if (beamMatRef.current) {
-      beamMatRef.current.uTime = elapsed
+      beamMatRef.current.uTime = elapsed * (is2026 ? 1.6 : 1.0)
     }
 
     if (artifactGroupRef.current) {

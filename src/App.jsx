@@ -15,8 +15,10 @@ import { FrugalAssistant } from './components/ui/FrugalAssistant'
 import { IotTwinPanel } from './components/ui/IotTwinPanel'
 import { CasinoTableModal } from './components/ui/CasinoTableModal'
 import { LasergameModal } from './components/ui/LasergameModal'
+import { FutureForgeModal } from './components/ui/FutureForgeModal'
 import { NotFoundOverlay } from './components/ui/NotFoundOverlay'
 import { TeleportOverlay } from './components/ui/TeleportOverlay'
+import { ChronoShiftOverlay } from './components/ui/ChronoShiftOverlay'
 import { EXHIBITS } from './data/exhibitData'
 
 export default function App() {
@@ -56,7 +58,9 @@ export default function App() {
       <IotTwinPanel />
       <CasinoTableModal />
       <LasergameModal />
+      <FutureForgeModal />
       <TeleportOverlay />
+      <ChronoShiftOverlay />
       <NotFoundOverlay />
     </main>
   )
