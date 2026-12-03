@@ -164,6 +164,8 @@ test.describe('THE LAST ARCHIVE — Parcours critique + Défis FST, myDiL & CGI'
     }
     await page.waitForTimeout(200)
     await page.screenshot({ path: 'tests/screenshots/luminous-museum-fps.png' })
+    const renderStats = await page.evaluate(() => window.__CAMERA_DEBUG__.getRenderStats())
+    expect(renderStats.calls).toBeLessThan(96)
 
     // 3b. MÉCANIQUE SIGNATURE : CHRONO-SHIFT 2046 <-> 2026 en temps réel (touche X)
     await expect(page.locator('.hud-sector')).toContainText('ÉPOQUE 2046')
@@ -173,7 +175,70 @@ test.describe('THE LAST ARCHIVE — Parcours critique + Défis FST, myDiL & CGI'
     await page.screenshot({ path: 'tests/screenshots/chrono-shift-2026.png' })
     await page.keyboard.press('KeyX')
     await expect(page.locator('.hud-sector')).toContainText('ÉPOQUE 2046')
-    await page.waitForTimeout(600)
+    await page.waitForTimeout(450)
+
+    // 3c. SYSTÈME 2 MODES DE JEU (ModeSelectOverlay) + QCM PORTE NORD 80 % MINIMUM (touche Q)
+    await expect(page.locator('.hud-quest-banner')).toContainText('OBJECTIF : EXPLOREZ LES ARCHIVES DE 2046')
+    await page.getByRole('button', { name: /Choisir le mode de jeu/i }).click()
+    const modeDialog = page.locator('dialog.mode-select-dialog[open]')
+    await expect(modeDialog).toBeVisible()
+    await page.screenshot({ path: 'tests/screenshots/mode-select.png' })
+
+    // Bascule en Mode Visite Libre -> vérifie portalUnlocked === true
+    await modeDialog.locator('.mode-card--free').click()
+    await expect(modeDialog).toHaveCount(0)
+    const freeState = await page.evaluate(() => {
+      const s = window.__ARCHIVE_STORE__.getState()
+      return { gameMode: s.gameMode, portalUnlocked: s.portalUnlocked }
+    })
+    expect(freeState).toEqual({ gameMode: 'free', portalUnlocked: true })
+    await expect(page.locator('.hud-quest-banner')).toContainText('VISITE LIBRE — SALLE 1 & SALLE 2 OUVERTES')
+
+    // Retour en Mode Histoire -> portalUnlocked redevient false tant que QCM non validé
+    await page.getByRole('button', { name: /Choisir le mode de jeu/i }).click()
+    await expect(modeDialog).toBeVisible()
+    await modeDialog.locator('.mode-card--story').click()
+    await expect(modeDialog).toHaveCount(0)
+    const storyLockedState = await page.evaluate(() => {
+      const s = window.__ARCHIVE_STORE__.getState()
+      return { gameMode: s.gameMode, portalUnlocked: s.portalUnlocked, eraMode: s.eraMode }
+    })
+    expect(storyLockedState).toEqual({ gameMode: 'story', portalUnlocked: false, eraMode: '2046' })
+
+    // Ouverture du QCM via KeyQ -> test d'échec (< 80 % : 1/5 = 20 %) -> porte reste verrouillée
+    await page.keyboard.press('KeyQ')
+    const quizDialog = page.locator('dialog.portal-quiz-dialog[open]')
+    await expect(quizDialog).toBeVisible()
+    await expect(quizDialog.locator('.portal-quiz-threshold')).toContainText('80 %')
+    for (const wrongIdx of [0, 0, 1, 0, 0]) {
+      await quizDialog.locator(`.portal-quiz-option[data-option-index="${wrongIdx}"]`).click()
+    }
+    await expect(quizDialog.locator('.portal-quiz-status')).toContainText('SEUIL NON ATTEINT')
+    const afterFail = await page.evaluate(() => {
+      const s = window.__ARCHIVE_STORE__.getState()
+      return { portalUnlocked: s.portalUnlocked, quizPassed: s.quizPassed }
+    })
+    expect(afterFail).toEqual({ portalUnlocked: false, quizPassed: false })
+
+    // Retenter le QCM -> réussite >= 80 % (5/5 = 100 %) -> ACCÈS ACCORDÉ + portalUnlocked === true
+    await quizDialog.getByRole('button', { name: /RETENTER LE QCM/i }).click()
+    for (const rightIdx of [1, 2, 0, 3, 1]) {
+      await quizDialog.locator(`.portal-quiz-option[data-option-index="${rightIdx}"]`).click()
+    }
+    await expect(quizDialog.locator('.portal-quiz-status')).toContainText(
+      'ACCÈS ACCORDÉ — PORTE NORD DÉVERROUILLÉE',
+    )
+    await page.screenshot({ path: 'tests/screenshots/portal-quiz-modal.png' })
+    const afterPass = await page.evaluate(() => {
+      const s = window.__ARCHIVE_STORE__.getState()
+      return { portalUnlocked: s.portalUnlocked, quizPassed: s.quizPassed, quizBestScore: s.quizBestScore }
+    })
+    expect(afterPass).toEqual({ portalUnlocked: true, quizPassed: true, quizBestScore: 100 })
+    await quizDialog.getByRole('button', { name: /RETOURNER AU MUSÉE/i }).click()
+    await expect(quizDialog).toHaveCount(0)
+    await expect(page.locator('.hud-quest-banner')).toContainText(
+      'PORTE NORD DÉVERROUILLÉE — FRANCHISSEZ LE PORTAIL NORD',
+    )
 
     // 4. DÉFI CGI — CHRONO-BLUFF 2046 (touche C) : manche complète de 3 cartes + Roue du Destin
     await page.keyboard.press('KeyC')
@@ -330,7 +395,7 @@ test.describe('THE LAST ARCHIVE — Parcours critique + Défis FST, myDiL & CGI'
     // 8. Consultation centrale [2012] CRISPR-Cas9 + complétion 5/5 + Épilogue RIP Tiago
     const memoryLabel = page.locator('.hud-memory__label')
     const archiveDialog = page.locator(
-      'dialog.archive-dialog[open]:not(.archive-index-dialog):not(.epilogue-dialog):not(.frugal-dialog):not(.iot-dialog):not(.casino-dialog):not(.dedale-dialog):not(.forge-dialog)',
+      'dialog.archive-dialog[open]:not(.archive-index-dialog):not(.epilogue-dialog):not(.frugal-dialog):not(.iot-dialog):not(.casino-dialog):not(.dedale-dialog):not(.forge-dialog):not(.mode-select-dialog):not(.portal-quiz-dialog)',
     )
     await expect(async () => {
       await page.keyboard.press('KeyE')

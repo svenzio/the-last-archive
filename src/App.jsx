@@ -19,6 +19,8 @@ import { FutureForgeModal } from './components/ui/FutureForgeModal'
 import { NotFoundOverlay } from './components/ui/NotFoundOverlay'
 import { TeleportOverlay } from './components/ui/TeleportOverlay'
 import { ChronoShiftOverlay } from './components/ui/ChronoShiftOverlay'
+import { ModeSelectOverlay } from './components/ui/ModeSelectOverlay'
+import { PortalQuizModal } from './components/ui/PortalQuizModal'
 import { EXHIBITS } from './data/exhibitData'
 
 export default function App() {
@@ -27,8 +29,8 @@ export default function App() {
       <div id="museum-canvas-container" className="canvas-container">
         <Canvas
           shadows
-          dpr={[1, 2]}
-          camera={{ fov: 60, near: 0.1, far: 400, position: [0, 1.7, 8.2] }}
+          dpr={[1, 1.5]}
+          camera={{ fov: 60, near: 0.08, far: 120, position: [0, 1.7, 8.2] }}
           gl={{ antialias: true, powerPreference: 'high-performance' }}
         >
           {import.meta.env.DEV && <Perf position="top-left" />}
@@ -51,6 +53,8 @@ export default function App() {
 
       <IntroOverlay />
       <HudOverlay />
+      <ModeSelectOverlay />
+      <PortalQuizModal />
       <ArchiveModal />
       <ArchiveIndex />
       <EpilogueModal />

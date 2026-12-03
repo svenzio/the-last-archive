@@ -8,6 +8,10 @@ export function HudOverlay() {
   const teleportState = useArchiveStore((state) => state.teleportState)
   const isMuted = useArchiveStore((state) => state.isMuted)
   const eraMode = useArchiveStore((state) => state.eraMode)
+  const gameMode = useArchiveStore((state) => state.gameMode)
+  const quizPassed = useArchiveStore((state) => state.quizPassed)
+  const modeMenuOpen = useArchiveStore((state) => state.modeMenuOpen)
+  const portalQuizOpen = useArchiveStore((state) => state.portalQuizOpen)
   const isComplete = useArchiveStore((state) => state.isComplete)
   const isIndexOpen = useArchiveStore((state) => state.isIndexOpen)
   const isEpilogueOpen = useArchiveStore((state) => state.isEpilogueOpen)
@@ -30,8 +34,10 @@ export function HudOverlay() {
   const toggleCasino = useArchiveStore((state) => state.toggleCasino)
   const toggleLasergame = useArchiveStore((state) => state.toggleLasergame)
   const toggleForge = useArchiveStore((state) => state.toggleForge)
+  const openModeMenu = useArchiveStore((state) => state.openModeMenu)
+  const openPortalQuiz = useArchiveStore((state) => state.openPortalQuiz)
 
-  // Raccourcis clavier globaux : M (Son), Tab (Index), I (Guide IA), T (IoT), C (Bluff), L (Dédale)
+  // Raccourcis clavier globaux : Q (QCM), M (Son), Tab (Index), I (Guide IA), V (Vocal), T (IoT), C (Bluff), L (Dédale), F (Forge), X (Chrono-Shift)
   useEffect(() => {
     const onKeyDown = (event) => {
       const state = useArchiveStore.getState()
@@ -50,7 +56,14 @@ export function HudOverlay() {
         return
       }
 
-      if (event.code === 'KeyM' || event.key === 'm' || event.key === 'M') {
+      if (event.code === 'KeyQ') {
+        event.preventDefault()
+        if (state.portalQuizOpen) {
+          state.closePortalQuiz()
+        } else {
+          state.openPortalQuiz()
+        }
+      } else if (event.code === 'KeyM' || event.key === 'm' || event.key === 'M') {
         state.toggleMute()
       } else if (event.code === 'Tab' || event.key === 'Tab') {
         event.preventDefault()
@@ -82,7 +95,9 @@ export function HudOverlay() {
           state.isIotOpen ||
           state.isCasinoOpen ||
           state.isLasergameOpen ||
-          state.isForgeOpen
+          state.isForgeOpen ||
+          state.modeMenuOpen ||
+          state.portalQuizOpen
         if (!modalOpen) {
           event.preventDefault()
           state.toggleEraMode()
@@ -106,6 +121,8 @@ export function HudOverlay() {
     isCasinoOpen ||
     isLasergameOpen ||
     isForgeOpen ||
+    modeMenuOpen ||
+    portalQuizOpen ||
     is404Open
   ) {
     return null
@@ -127,15 +144,47 @@ export function HudOverlay() {
     fn()
   }
 
+  const objectiveText =
+    gameMode === 'free'
+      ? 'VISITE LIBRE — SALLE 1 & SALLE 2 OUVERTES · CHRONO-SHIFT [X]'
+      : quizPassed
+        ? 'PORTE NORD DÉVERROUILLÉE — FRANCHISSEZ LE PORTAIL NORD'
+        : `OBJECTIF : EXPLOREZ LES ARCHIVES DE 2046 (${discoveredCount}/${totalExhibits}) PUIS PASSEZ LE QCM [Q]`
+
   return (
     <div className="hud-layer">
-      {/* Bandeau de synthèse complet (non bloquant) lorsque les 5/5 archives sont restaurées */}
-      {isComplete && (
-        <div className="hud-complete-banner" role="status" aria-live="polite">
-          <span className="hud-complete-banner__dot" aria-hidden="true" />
-          <span>SYNTHÈSE COMPLÈTE — 5/5 ARCHIVES RESTAURÉES</span>
+      {/* Pile centrale haute sans chevauchement : objectif dynamique de mode + bannière complétion */}
+      <div className="hud-top-banners">
+        <div
+          className={`hud-quest-banner ${
+            gameMode === 'free'
+              ? 'hud-quest-banner--free'
+              : quizPassed
+                ? 'hud-quest-banner--unlocked'
+                : ''
+          }`}
+          role="status"
+          aria-live="polite"
+        >
+          <span className="hud-quest-banner__dot" aria-hidden="true" />
+          <span className="hud-quest-banner__text">{objectiveText}</span>
+          <button
+            type="button"
+            className="hud-quest-banner__switch"
+            onClick={stopAnd(openModeMenu)}
+            aria-label="Changer de mode de visite (Histoire ou Visite Libre)"
+          >
+            MODE
+          </button>
         </div>
-      )}
+
+        {isComplete && (
+          <div className="hud-complete-banner" role="status" aria-live="polite">
+            <span className="hud-complete-banner__dot" aria-hidden="true" />
+            <span>SYNTHÈSE COMPLÈTE — 5/5 ARCHIVES RESTAURÉES</span>
+          </div>
+        )}
+      </div>
 
       {/* En-tête archival, stabilité mémorielle & accès rapide aux modules en haut à droite */}
       <header className="hud-header">
@@ -184,6 +233,28 @@ export function HudOverlay() {
         </div>
 
         <div className="hud-actions">
+          <button
+            type="button"
+            className={`hud-action-btn ${
+              gameMode === 'free' ? 'hud-action-btn--mint' : 'hud-action-btn--gold'
+            }`}
+            onClick={stopAnd(openModeMenu)}
+            aria-label="Choisir le mode de jeu (Histoire ou Visite Libre)"
+          >
+            {gameMode === 'free' ? 'MODE : LIBRE' : 'MODE : HISTOIRE'}
+          </button>
+
+          <button
+            type="button"
+            className={`hud-action-btn ${
+              quizPassed ? 'hud-action-btn--mint' : 'hud-action-btn--gold'
+            }`}
+            onClick={stopAnd(openPortalQuiz)}
+            aria-label="Passer le QCM d'accès à la Porte Nord (touche Q)"
+          >
+            {quizPassed ? 'QCM : VALIDÉ [Q]' : 'QCM PORTE [Q]'}
+          </button>
+
           <button
             type="button"
             className={`hud-action-btn hud-audio-btn--full ${
@@ -308,7 +379,7 @@ export function HudOverlay() {
         <span className="hud-reticle__dot" />
       </div>
 
-      {/* Invite d'interaction contextuelle lorsqu'une œuvre ou le monolithe est visé/survolé */}
+      {/* Invite d'interaction contextuelle lorsqu'une œuvre, le portail ou le monolithe est visé */}
       {hoveredExhibit && (
         <div className="hud-prompt" aria-hidden="true">
           <span className="hud-prompt__key">CLIC / E</span>
@@ -327,12 +398,12 @@ export function HudOverlay() {
               EXPLORATION ACTIVE — ZQSD POUR MARCHER · GLISSER OU CLIQUER POUR REGARDER
             </span>
             <span className="hud-controls__keys">
-              X : CHRONO-SHIFT · F : FORGE · CLIC/E : ARCHIVE · V : VOCAL · I : IA · TAB : INDEX
+              Q : QCM PORTE · X : CHRONO-SHIFT · F : FORGE · CLIC/E : ARCHIVE · V : VOCAL · TAB : INDEX
             </span>
           </>
         ) : (
           <span className="hud-controls__keys">
-            ZQSD : MARCHER · X : CHRONO-SHIFT · F : FORGE · CLIC/E : ARCHIVE · ÉCHAP : CURSEUR
+            ZQSD : MARCHER · Q : QCM PORTE · X : CHRONO-SHIFT · F : FORGE · CLIC/E : ARCHIVE · ÉCHAP : CURSEUR
           </span>
         )}
       </footer>

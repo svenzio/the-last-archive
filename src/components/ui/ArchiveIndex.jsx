@@ -8,12 +8,14 @@ export function ArchiveIndex() {
 
   const isIndexOpen = useArchiveStore((state) => state.isIndexOpen)
   const discoveredIds = useArchiveStore((state) => state.discoveredIds)
-  const isComplete = useArchiveStore((state) => state.isComplete)
+  const portalUnlocked = useArchiveStore((state) => state.portalUnlocked)
+  const gameMode = useArchiveStore((state) => state.gameMode)
   const setIndexOpen = useArchiveStore((state) => state.setIndexOpen)
   const selectExhibit = useArchiveStore((state) => state.selectExhibit)
   const teleportToExhibit = useArchiveStore((state) => state.teleportToExhibit)
   const requestRecenter = useArchiveStore((state) => state.requestRecenter)
   const replayIntro = useArchiveStore((state) => state.replayIntro)
+  const openModeMenu = useArchiveStore((state) => state.openModeMenu)
   const set404Open = useArchiveStore((state) => state.set404Open)
 
   useEffect(() => {
@@ -95,9 +97,9 @@ export function ArchiveIndex() {
               Répertoire des Archives
             </h1>
             <p className="archive-sheet__subtitle">
-              {isComplete
-                ? 'Synthèse complète : le Sanctuaire de Synthèse au mur Nord est déverrouillé.'
-                : 'Consultez les 5 fragments dans la galerie pour déverrouiller le Sanctuaire Nord.'}
+              {portalUnlocked
+                ? 'Portail Nord déverrouillé : accédez librement à la Salle 2 et au Sanctuaire.'
+                : 'Consultez les archives puis réussissez le QCM [Q] (80 % min.) pour ouvrir la Porte Nord.'}
             </p>
           </header>
 
@@ -161,6 +163,13 @@ export function ArchiveIndex() {
                 onClick={requestRecenter}
               >
                 Se recentrer dans la salle
+              </button>
+              <button
+                type="button"
+                className="index-recenter-btn"
+                onClick={openModeMenu}
+              >
+                Mode : {gameMode === 'free' ? 'Visite libre' : 'Histoire'}
               </button>
               <button
                 type="button"

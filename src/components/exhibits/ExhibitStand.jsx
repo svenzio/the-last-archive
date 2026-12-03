@@ -6,13 +6,11 @@ import { CylinderCollider, RigidBody } from '@react-three/rapier'
 import { useArchiveStore } from '../../store/useArchiveStore'
 import '../../shaders/HologramMaterial'
 
-const noopRaycast = () => null
 const DISCOVERED_RING_COLOR = '#34d399'
 const _standPos = new THREE.Vector3()
 
-// Géométries partagées (cartel holographique 3D agrandi + cône de projection lumineux)
+// Géométrie partagée du cartel holographique 3D (les 5 cônes sont instanciés dans MuseumRoom)
 const SHARED_CARTEL_GEO = new THREE.PlaneGeometry(1.34, 0.74)
-const SHARED_CONE_GEO = new THREE.CylinderGeometry(1.06, 0.46, 1.72, 32, 1, true)
 
 class ModelErrorBoundary extends Component {
   constructor(props) {
@@ -284,7 +282,6 @@ export function ExhibitStand({ exhibit }) {
   const cartelMeshRef = useRef(null)
   const primaryMatRef = useRef(null)
   const secondaryMatRef = useRef(null)
-  const beamMatRef = useRef(null)
   const plaqueMatRef = useRef(null)
 
   const selectExhibit = useArchiveStore((state) => state.selectExhibit)
@@ -333,9 +330,6 @@ export function ExhibitStand({ exhibit }) {
     if (secondaryMatRef.current) {
       secondaryMatRef.current.uTime = elapsed * (is2026 ? 1.85 : 1.15)
       secondaryMatRef.current.uGlitchStrength = 0.006 + instability * 0.052
-    }
-    if (beamMatRef.current) {
-      beamMatRef.current.uTime = elapsed * (is2026 ? 1.6 : 1.0)
     }
 
     if (artifactGroupRef.current) {
@@ -419,25 +413,6 @@ export function ExhibitStand({ exhibit }) {
           </mesh>
         </group>
       )}
-
-      {/* Cône de projection lumineux teinté (géométrie partagée, NormalBlending lisible sur marbre clair) */}
-      <mesh
-        geometry={SHARED_CONE_GEO}
-        position={[0, 1.98, 0]}
-        raycast={noopRaycast}
-        name={`projection-cone-${exhibit.id}`}
-      >
-        <projectionBeamMaterial
-          ref={beamMatRef}
-          transparent
-          blending={THREE.NormalBlending}
-          depthWrite={false}
-          side={THREE.DoubleSide}
-          toneMapped={false}
-          uColor={colorObj}
-          uOpacity={0.2}
-        />
-      </mesh>
 
       {/* Halo local coloré sur le socle en marbre clair */}
       <pointLight position={[0, 1.55, 0]} intensity={3.2} distance={6.0} color={exhibit.accentColor} />

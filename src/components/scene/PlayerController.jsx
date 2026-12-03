@@ -89,6 +89,8 @@ export function PlayerController() {
   const isCasinoOpen = useArchiveStore((state) => state.isCasinoOpen)
   const isLasergameOpen = useArchiveStore((state) => state.isLasergameOpen)
   const isForgeOpen = useArchiveStore((state) => state.isForgeOpen)
+  const modeMenuOpen = useArchiveStore((state) => state.modeMenuOpen)
+  const portalQuizOpen = useArchiveStore((state) => state.portalQuizOpen)
   const is404Open = useArchiveStore((state) => state.is404Open)
   const teleportState = useArchiveStore((state) => state.teleportState)
   const recenterNonce = useArchiveStore((state) => state.recenterNonce)
@@ -167,6 +169,8 @@ export function PlayerController() {
         isCasinoOpen ||
         isLasergameOpen ||
         isForgeOpen ||
+        modeMenuOpen ||
+        portalQuizOpen ||
         is404Open) &&
       document.pointerLockElement
     ) {
@@ -181,6 +185,8 @@ export function PlayerController() {
     isCasinoOpen,
     isLasergameOpen,
     isForgeOpen,
+    modeMenuOpen,
+    portalQuizOpen,
     is404Open,
   ])
 
@@ -274,6 +280,8 @@ export function PlayerController() {
       state.isCasinoOpen ||
       state.isLasergameOpen ||
       state.isForgeOpen ||
+      state.modeMenuOpen ||
+      state.portalQuizOpen ||
       state.is404Open
 
     let isDragging = false
@@ -359,6 +367,13 @@ export function PlayerController() {
             pos: [camera.position.x, camera.position.y, camera.position.z],
           }
         },
+        getRenderStats: () => {
+          const { gl } = getThree()
+          return {
+            calls: gl.info.render.calls,
+            geometries: gl.info.memory.geometries,
+          }
+        },
         applyLookDelta,
       }
     }
@@ -384,6 +399,7 @@ export function PlayerController() {
   // Gestion clavier ZQSD / WASD / Flèches + E (interaction) + Skip infaillible capture:true (Espace / Échap)
   useEffect(() => {
     const mapEventToMoveKey = (event) => {
+      if (event.code === 'KeyQ') return null // Réservé au raccourci QCM Porte Nord [Q]
       switch (event.code) {
         case 'KeyW':
         case 'ArrowUp':
@@ -403,7 +419,7 @@ export function PlayerController() {
       const k = typeof event.key === 'string' ? event.key.toLowerCase() : ''
       if (k === 'z' || k === 'w') return 'forward'
       if (k === 's') return 'backward'
-      if (k === 'q' || k === 'a') return 'left'
+      if (k === 'a') return 'left'
       if (k === 'd') return 'right'
       return null
     }
@@ -422,6 +438,8 @@ export function PlayerController() {
         state.isCasinoOpen ||
         state.isLasergameOpen ||
         state.isForgeOpen ||
+        state.modeMenuOpen ||
+        state.portalQuizOpen ||
         state.is404Open
       ) {
         return
@@ -435,13 +453,25 @@ export function PlayerController() {
       const hitTarget = hits.find(
         (hit) =>
           hit.object?.userData?.exhibitData ||
-          (state.isComplete && hit.object?.userData?.isMonolith),
+          (!state.portalUnlocked && hit.object?.userData?.isLockedPortal) ||
+          ((state.portalUnlocked || state.isComplete) && hit.object?.userData?.isMonolith),
       )
 
       if (hitTarget?.object?.userData?.exhibitData) {
         state.selectExhibit(hitTarget.object.userData.exhibitData)
-      } else if (hitTarget?.object?.userData?.isMonolith && state.isComplete) {
+      } else if (hitTarget?.object?.userData?.isLockedPortal && !state.portalUnlocked) {
+        state.openPortalQuiz()
+      } else if (
+        hitTarget?.object?.userData?.isMonolith &&
+        (state.portalUnlocked || state.isComplete)
+      ) {
         state.openEpilogue()
+      } else if (!state.portalUnlocked && state.gameMode === 'story' && bodyRef.current) {
+        // Proximité directe devant le Portail Nord verrouillé en Mode Histoire -> ouvre le QCM
+        const tr = bodyRef.current.translation()
+        if (tr.z < -7.2 && Math.abs(tr.x) < 2.8) {
+          state.openPortalQuiz()
+        }
       }
     }
 
@@ -484,6 +514,8 @@ export function PlayerController() {
         state.isCasinoOpen ||
         state.isLasergameOpen ||
         state.isForgeOpen ||
+        state.modeMenuOpen ||
+        state.portalQuizOpen ||
         state.is404Open
       ) {
         return
@@ -551,9 +583,12 @@ export function PlayerController() {
       isCasinoOpen: casinoOpen,
       isLasergameOpen: lasergameOpen,
       isForgeOpen: forgeOpen,
+      modeMenuOpen: modeOpen,
+      portalQuizOpen: quizOpen,
       is404Open: error404Open,
       teleportState: activeTeleport,
       isComplete: complete,
+      portalUnlocked,
       isPointerLocked,
       hoveredExhibit,
       setHoveredExhibit,
@@ -697,6 +732,30 @@ export function PlayerController() {
     camera.rotation.z = 0
 
     const translation = body.translation()
+
+    // Sécurité physique anti-chute / anti-hors-limites -> retour immédiat au centre sûr [0, 1.65, 8]
+    if (
+      translation.y < -1.5 ||
+      Math.abs(translation.x) > 18 ||
+      translation.z > 16 ||
+      translation.z < -30
+    ) {
+      body.setTranslation({ x: 0, y: 1.65, z: 8 }, true)
+      body.setLinvel({ x: 0, y: 0, z: 0 }, true)
+      yawRef.current = 0
+      pitchRef.current = 0
+      camera.position.set(0, 1.65 + EYE_OFFSET_Y, 8)
+      camera.rotation.set(0, 0, 0)
+      playerMotionRef.current.x = 0
+      playerMotionRef.current.z = 8
+      playerMotionRef.current.floorY = 0
+      playerMotionRef.current.yaw = 0
+      playerMotionRef.current.pitch = 0
+      playerMotionRef.current.speed = 0
+      flushBodySync()
+      return
+    }
+
     const isBlocked =
       modalOpen ||
       indexOpen ||
@@ -706,6 +765,8 @@ export function PlayerController() {
       casinoOpen ||
       lasergameOpen ||
       forgeOpen ||
+      modeOpen ||
+      quizOpen ||
       error404Open
 
     if (isBlocked) {
@@ -779,8 +840,8 @@ export function PlayerController() {
     playerMotionRef.current.eraMode = state.eraMode
     flushBodySync()
 
-    // Déclencheur bidirectionnel du Portail Nord (5/5) vers/depuis le Sanctuaire (cooldown 3 s)
-    if (complete && Math.abs(translation.x) < 1.75) {
+    // Déclencheur bidirectionnel du Portail Nord (QCM 80 % réussi ou Mode Visite Libre)
+    if (portalUnlocked && Math.abs(translation.x) < 1.75) {
       const nowMs = performance.now()
       if (nowMs >= portalCooldownUntilRef.current) {
         if (!wasInSanctuaryRef.current && translation.z < -9.55) {
@@ -814,9 +875,14 @@ export function PlayerController() {
       const hitObj = hits.find(
         (hit) =>
           hit.object?.userData?.exhibitData ||
-          (complete && hit.object?.userData?.isMonolith),
+          (!portalUnlocked && hit.object?.userData?.isLockedPortal) ||
+          ((portalUnlocked || complete) && hit.object?.userData?.isMonolith),
       )?.object
-      const hitTarget = hitObj?.userData?.exhibitData ?? hitObj?.userData?.monolithData ?? null
+      const hitTarget =
+        hitObj?.userData?.exhibitData ??
+        hitObj?.userData?.portalData ??
+        hitObj?.userData?.monolithData ??
+        null
 
       if ((hitTarget?.id ?? null) !== (hoveredExhibit?.id ?? null)) {
         setHoveredExhibit(hitTarget)

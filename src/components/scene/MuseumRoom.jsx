@@ -18,6 +18,8 @@ const PLINTH_PROFILE = [
   new THREE.Vector2(0.0, 1.12),
 ]
 const SHARED_PLINTH_GEO = new THREE.LatheGeometry(PLINTH_PROFILE, 32)
+const SHARED_CONE_GEO = new THREE.CylinderGeometry(1.06, 0.46, 1.72, 24, 1, true)
+const noopRaycast = () => null
 // Un seul TorusGeometry unitaire pour : 5 anneaux supérieurs + 5 anneaux inférieurs +
 // 5 anneaux orbitaux d'hologrammes + 5 halos de socle + 3 grands anneaux suspendus sous verrière
 const SHARED_UNIT_RING_GEO = new THREE.TorusGeometry(1, 0.024, 12, 56)
@@ -158,11 +160,11 @@ function createLockedDoorLabelTexture() {
   ctx.font = '600 18px "IBM Plex Mono", Consolas, monospace'
   ctx.fillStyle = '#f0c574'
   ctx.textAlign = 'center'
-  ctx.fillText('SANCTUAIRE DE SYNTHÈSE', 256, 48)
+  ctx.fillText('PORTAIL NORD · ACCÈS SALLE 2', 256, 48)
 
-  ctx.font = '600 18px "IBM Plex Mono", Consolas, monospace'
+  ctx.font = '600 17px "IBM Plex Mono", Consolas, monospace'
   ctx.fillStyle = '#f5f1e8'
-  ctx.fillText('ACCÈS VERROUILLÉ — 5 ARCHIVES REQUISES', 256, 86)
+  ctx.fillText('VERROUILLÉ — QCM [Q] OU [E] (80 % REQUIS)', 256, 86)
 
   const texture = new THREE.CanvasTexture(canvas)
   texture.colorSpace = THREE.SRGBColorSpace
@@ -179,6 +181,7 @@ export function MuseumRoom() {
   const ceilingSlabsRef = useRef(null)
   const conduitsRef = useRef(null)
   const plinthsRef = useRef(null)
+  const conesRef = useRef(null)
   const ringsRef = useRef(null)
   const dustRef = useRef(null)
   const floorMatRef = useRef(null)
@@ -199,10 +202,24 @@ export function MuseumRoom() {
   const monolithCoreMatRef = useRef(null)
   const openProgressRef = useRef(0)
 
-  const isComplete = useArchiveStore((state) => state.isComplete)
+  const portalUnlocked = useArchiveStore((state) => state.portalUnlocked)
   const discoveredIds = useArchiveStore((state) => state.discoveredIds)
   const openEpilogue = useArchiveStore((state) => state.openEpilogue)
+  const openPortalQuiz = useArchiveStore((state) => state.openPortalQuiz)
   const setHoveredExhibit = useArchiveStore((state) => state.setHoveredExhibit)
+
+  const lockedPortalHoverData = useMemo(
+    () => ({
+      id: 'PORTAIL NORD',
+      title: "QCM d'accès Salle 2 (80 % min.)",
+      isLockedPortal: true,
+    }),
+    [],
+  )
+  const lockedPortalUserData = useMemo(
+    () => ({ isLockedPortal: true, portalData: lockedPortalHoverData }),
+    [lockedPortalHoverData],
+  )
 
   const conduitSegments = useMemo(
     () => [
@@ -441,7 +458,7 @@ export function MuseumRoom() {
       conduitsRef.current.instanceMatrix.needsUpdate = true
     }
 
-    // Matrices des 5 socles en marbre clair et des 10 anneaux fixes de socles
+    // Matrices des 5 socles en marbre clair, 5 cônes de projection et 10 anneaux fixes de socles
     if (plinthsRef.current && ringsRef.current) {
       EXHIBITS.forEach((ex, index) => {
         const [exX, exY, exZ] = ex.position
@@ -450,6 +467,14 @@ export function MuseumRoom() {
         dummy.scale.set(1, 1, 1)
         dummy.updateMatrix()
         plinthsRef.current.setMatrixAt(index, dummy.matrix)
+
+        if (conesRef.current) {
+          dummy.position.set(exX, exY + 1.98, exZ)
+          dummy.rotation.set(0, 0, 0)
+          dummy.scale.set(1, 1, 1)
+          dummy.updateMatrix()
+          conesRef.current.setMatrixAt(index, dummy.matrix)
+        }
 
         // 0..4 : Anneau lumineux supérieur du socle (r = 0.93)
         dummy.position.set(exX, exY + 1.13, exZ)
@@ -467,6 +492,9 @@ export function MuseumRoom() {
       })
       plinthsRef.current.instanceMatrix.needsUpdate = true
       ringsRef.current.instanceMatrix.needsUpdate = true
+      if (conesRef.current) {
+        conesRef.current.instanceMatrix.needsUpdate = true
+      }
     }
 
     // Couleurs dorées / cyan des poussières lumineuses flottantes
@@ -494,7 +522,7 @@ export function MuseumRoom() {
     if (conduitsRef.current) {
       conduitSegments.forEach((seg, index) => {
         if (seg.exhibitId === '__PORTAL_LINTEL__') {
-          _tmpColor.set(isComplete ? '#34d399' : '#d99a38').multiplyScalar(1.55)
+          _tmpColor.set(portalUnlocked ? '#34d399' : '#d99a38').multiplyScalar(1.55)
           conduitsRef.current.setColorAt(index, _tmpColor)
         } else {
           const restored = discoveredIds.includes(seg.exhibitId)
@@ -526,7 +554,16 @@ export function MuseumRoom() {
         // 15..19 : halo lumineux flottant au-dessus du socle
         _tmpColor.set(baseHex).multiplyScalar(1.45)
         ringsRef.current.setColorAt(EXHIBITS.length * 3 + index, _tmpColor)
+
+        if (conesRef.current) {
+          _tmpColor.set(baseHex)
+          conesRef.current.setColorAt(index, _tmpColor)
+        }
       })
+
+      if (conesRef.current?.instanceColor) {
+        conesRef.current.instanceColor.needsUpdate = true
+      }
 
       // 20..22 : 3 grands anneaux architecturaux suspendus sous la verrière
       CEILING_RING_CONFIGS.forEach((cfg, idx) => {
@@ -540,7 +577,7 @@ export function MuseumRoom() {
         ringsRef.current.instanceColor.needsUpdate = true
       }
     }
-  }, [discoveredIds, isComplete, conduitSegments])
+  }, [discoveredIds, portalUnlocked, conduitSegments])
 
   // Palette lumineuse & architecturale : marbre clair, travertin, verre, laiton satiné
   const wallMaterial = useMemo(
@@ -633,6 +670,19 @@ export function MuseumRoom() {
     [],
   )
 
+  const coneMaterial = useMemo(
+    () =>
+      new THREE.MeshBasicMaterial({
+        color: '#ffffff',
+        transparent: true,
+        opacity: 0.11,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        toneMapped: false,
+      }),
+    [],
+  )
+
   const doorColor = useMemo(() => new THREE.Color('#d9932e'), [])
   const doorRimColor = useMemo(() => new THREE.Color('#ffe09c'), [])
   const monolithColor = useMemo(() => new THREE.Color('#14b898'), [])
@@ -650,6 +700,7 @@ export function MuseumRoom() {
       monolithBodyMaterial.dispose()
       conduitMaterial.dispose()
       plinthMaterial.dispose()
+      coneMaterial.dispose()
       lockedLabelTexture?.dispose()
     }
   }, [
@@ -662,6 +713,7 @@ export function MuseumRoom() {
     monolithBodyMaterial,
     conduitMaterial,
     plinthMaterial,
+    coneMaterial,
     lockedLabelTexture,
   ])
 
@@ -670,7 +722,7 @@ export function MuseumRoom() {
     const elapsed = state.clock.elapsedTime
     const dt = Math.min(delta, 0.05)
     const storeState = useArchiveStore.getState()
-    const targetOpen = storeState.isComplete ? 1 : 0
+    const targetOpen = storeState.portalUnlocked ? 1 : 0
     const targetEra = storeState.eraMode === '2026' ? 1 : 0
 
     // Transition fluide 2046 (0) <-> 2026 (1) de toute l'ambiance 3D
@@ -915,19 +967,19 @@ export function MuseumRoom() {
           <CuboidCollider args={[0.55, 1.9, 0.35]} position={[0, 1.9, -13.3]} />
         </RigidBody>
 
-        {!isComplete && (
+        {!portalUnlocked && (
           <RigidBody type="fixed" colliders={false} name="portal-door-collider">
             <CuboidCollider args={[PORTAL_HALF_W, PORTAL_HEIGHT / 2, 0.14]} position={[0, PORTAL_HEIGHT / 2, -HALF_SIZE]} />
           </RigidBody>
         )}
 
-        {/* Sol en marbre clair / béton poli architectural légèrement réfléchissant (20m x 20m) */}
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} receiveShadow>
+        {/* Sol en marbre clair / béton poli architectural optimisé GPU (20m x 20m, frustumCulled={false}) */}
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} frustumCulled={false} receiveShadow>
           <planeGeometry args={[ROOM_SIZE, ROOM_SIZE]} />
           <MeshReflectorMaterial
             ref={floorMatRef}
-            blur={[320, 120]}
-            resolution={512}
+            blur={[128, 64]}
+            resolution={256}
             mixBlur={0.88}
             mixStrength={1.25}
             roughness={0.36}
@@ -936,7 +988,7 @@ export function MuseumRoom() {
             maxDepthThreshold={1.4}
             color="#cfd8e3"
             metalness={0.14}
-            mirror={0.38}
+            mirror={0.35}
           />
         </mesh>
 
@@ -945,6 +997,7 @@ export function MuseumRoom() {
           rotation={[-Math.PI / 2, 0, 0]}
           position={[0, 0.002, SANCTUARY_CENTER_Z]}
           material={sanctuaryFloorMaterial}
+          frustumCulled={false}
           receiveShadow
         >
           <planeGeometry args={[SANCTUARY_SIZE, SANCTUARY_SIZE]} />
@@ -955,6 +1008,7 @@ export function MuseumRoom() {
           ref={conduitsRef}
           args={[null, null, conduitSegments.length]}
           material={conduitMaterial}
+          frustumCulled={false}
           name="floor-energy-conduits"
         >
           <boxGeometry args={[1, 1, 1]} />
@@ -964,9 +1018,19 @@ export function MuseumRoom() {
         <instancedMesh
           ref={plinthsRef}
           args={[SHARED_PLINTH_GEO, plinthMaterial, EXHIBITS.length]}
+          frustumCulled={false}
           castShadow
           receiveShadow
           name="instanced-plinths"
+        />
+
+        {/* 5 cônes de projection lumineux unifiés dans 1 seul InstancedMesh (-8 draw calls main+miroir) */}
+        <instancedMesh
+          ref={conesRef}
+          args={[SHARED_CONE_GEO, coneMaterial, EXHIBITS.length]}
+          frustumCulled={false}
+          raycast={noopRaycast}
+          name="instanced-projection-cones"
         />
 
         {/* Tous les anneaux lumineux unifiés : socles + orbites hologrammes + 3 anneaux verrière (1 seul InstancedMesh) */}
@@ -990,6 +1054,7 @@ export function MuseumRoom() {
           ref={ceilingSlabsRef}
           args={[null, null, ceilingSlabTransforms.length]}
           material={ceilingMaterial}
+          frustumCulled={false}
         >
           <planeGeometry args={[1, 1]} />
         </instancedMesh>
@@ -999,6 +1064,7 @@ export function MuseumRoom() {
           ref={skylightFrameRef}
           args={[null, null, skylightBeamTransforms.length]}
           material={brassMaterial}
+          frustumCulled={false}
         >
           <boxGeometry args={[1, 1, 1]} />
         </instancedMesh>
@@ -1008,6 +1074,7 @@ export function MuseumRoom() {
           ref={wallsRef}
           args={[null, null, wallTransforms.length]}
           material={wallMaterial}
+          frustumCulled={false}
           receiveShadow
         >
           <planeGeometry args={[1, 1]} />
@@ -1018,6 +1085,7 @@ export function MuseumRoom() {
           ref={pillarsRef}
           args={[null, null, pillarTransforms.length]}
           material={pillarMaterial}
+          frustumCulled={false}
           castShadow
           receiveShadow
         >
@@ -1029,14 +1097,37 @@ export function MuseumRoom() {
           ref={stripsRef}
           args={[null, null, ceilingStripPositions.length]}
           material={stripMaterial}
+          frustumCulled={false}
         >
           <boxGeometry args={[0.18, 0.05, 14]} />
         </instancedMesh>
 
-        {/* Porte énergétique translucide */}
-        <group ref={portalGroupRef} name="portal-energy-door">
+        {/* Porte énergétique translucide (cliquer ou [E] en Mode Histoire ouvre le QCM d'accès 80 %) */}
+        <group
+          ref={portalGroupRef}
+          name="portal-energy-door"
+          onClick={(event) => {
+            const st = useArchiveStore.getState()
+            if (st.portalUnlocked) return
+            event.stopPropagation()
+            event.nativeEvent?.stopPropagation?.()
+            openPortalQuiz()
+          }}
+          onPointerOver={(event) => {
+            const st = useArchiveStore.getState()
+            if (st.portalUnlocked) return
+            event.stopPropagation()
+            document.body.style.cursor = 'pointer'
+            setHoveredExhibit(lockedPortalHoverData)
+          }}
+          onPointerOut={(event) => {
+            event.stopPropagation()
+            document.body.style.cursor = 'auto'
+            setHoveredExhibit(null)
+          }}
+        >
           <group ref={leftDoorRef} position={[-PORTAL_HALF_W, PORTAL_HEIGHT / 2, -HALF_SIZE + 0.04]}>
-            <mesh position={[PORTAL_HALF_W / 2, 0, 0]}>
+            <mesh position={[PORTAL_HALF_W / 2, 0, 0]} frustumCulled={false} userData={lockedPortalUserData}>
               <planeGeometry args={[PORTAL_HALF_W, PORTAL_HEIGHT]} />
               <hologramMaterial
                 ref={leftDoorMatRef}
@@ -1056,7 +1147,7 @@ export function MuseumRoom() {
           </group>
 
           <group ref={rightDoorRef} position={[PORTAL_HALF_W, PORTAL_HEIGHT / 2, -HALF_SIZE + 0.04]}>
-            <mesh position={[-PORTAL_HALF_W / 2, 0, 0]}>
+            <mesh position={[-PORTAL_HALF_W / 2, 0, 0]} frustumCulled={false} userData={lockedPortalUserData}>
               <planeGeometry args={[PORTAL_HALF_W, PORTAL_HEIGHT]} />
               <hologramMaterial
                 ref={rightDoorMatRef}
@@ -1076,8 +1167,8 @@ export function MuseumRoom() {
           </group>
 
           {lockedLabelTexture && (
-            <mesh position={[0, 1.85, -HALF_SIZE + 0.12]}>
-              <planeGeometry args={[2.25, 0.56]} />
+            <mesh position={[0, 1.85, -HALF_SIZE + 0.12]} frustumCulled={false} userData={lockedPortalUserData}>
+              <planeGeometry args={[2.35, 0.58]} />
               <meshBasicMaterial
                 ref={doorLabelMatRef}
                 map={lockedLabelTexture}
@@ -1094,13 +1185,15 @@ export function MuseumRoom() {
           position={[0, 0, -13.3]}
           name="synthesis-monolith"
           onClick={(event) => {
-            if (!useArchiveStore.getState().isComplete) return
+            const st = useArchiveStore.getState()
+            if (!st.portalUnlocked && !st.isComplete) return
             event.stopPropagation()
             event.nativeEvent?.stopPropagation?.()
             openEpilogue()
           }}
           onPointerOver={(event) => {
-            if (!useArchiveStore.getState().isComplete) return
+            const st = useArchiveStore.getState()
+            if (!st.portalUnlocked && !st.isComplete) return
             event.stopPropagation()
             document.body.style.cursor = 'pointer'
             setHoveredExhibit(monolithHoverData)
@@ -1115,12 +1208,13 @@ export function MuseumRoom() {
             position={[0, 1.85, 0]}
             material={monolithBodyMaterial}
             userData={monolithUserData}
+            frustumCulled={false}
             castShadow
             receiveShadow
           >
             <boxGeometry args={[0.96, 3.7, 0.36]} />
           </mesh>
-          <mesh position={[0, 1.9, 0.2]} userData={monolithUserData}>
+          <mesh position={[0, 1.9, 0.2]} frustumCulled={false} userData={monolithUserData}>
             <planeGeometry args={[0.3, 3.28]} />
             <hologramMaterial
               ref={monolithCoreMatRef}

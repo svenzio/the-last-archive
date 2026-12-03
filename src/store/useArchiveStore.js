@@ -19,6 +19,19 @@ function computeExhibitApproach(exhibit) {
   }
 }
 
+const CLOSED_MODALS = {
+  selectedExhibit: null,
+  isIndexOpen: false,
+  isEpilogueOpen: false,
+  isGuideOpen: false,
+  isIotOpen: false,
+  isCasinoOpen: false,
+  isLasergameOpen: false,
+  isForgeOpen: false,
+  modeMenuOpen: false,
+  portalQuizOpen: false,
+}
+
 export const useArchiveStore = create((set, get) => ({
   hasEntered: false,
   introDone: false,
@@ -30,6 +43,12 @@ export const useArchiveStore = create((set, get) => ({
   teleportState: null,
   isMuted: false,
   isComplete: false,
+  gameMode: 'story', // 'story' | 'free'
+  modeMenuOpen: false,
+  portalUnlocked: false,
+  quizPassed: false,
+  quizBestScore: 0,
+  portalQuizOpen: false,
   isIndexOpen: false,
   isEpilogueOpen: false,
   isGuideOpen: false,
@@ -68,20 +87,13 @@ export const useArchiveStore = create((set, get) => ({
     narratorEngine.setMuted(isMuted)
     soundEngine.startCinematicScore()
     set((state) => ({
+      ...CLOSED_MODALS,
       hasEntered: true,
       introDone: false,
       isCinematicPlaying: true,
       cinematicStartedAt: performance.now(),
       cinematicFadeOut: false,
       teleportState: null,
-      isIndexOpen: false,
-      isEpilogueOpen: false,
-      isGuideOpen: false,
-      isIotOpen: false,
-      isCasinoOpen: false,
-      isLasergameOpen: false,
-      isForgeOpen: false,
-      selectedExhibit: null,
       recenterNonce: state.recenterNonce + 1,
     }))
   },
@@ -101,6 +113,52 @@ export const useArchiveStore = create((set, get) => ({
       set({ cinematicFadeOut: false })
     }, 600)
   },
+
+  selectGameMode: (mode) =>
+    set((state) => {
+      const nextMode = mode === 'free' ? 'free' : 'story'
+      if (nextMode === 'free') {
+        return {
+          gameMode: 'free',
+          modeMenuOpen: false,
+          portalUnlocked: true,
+        }
+      }
+      return {
+        gameMode: 'story',
+        modeMenuOpen: false,
+        eraMode: '2046',
+        portalUnlocked: state.quizPassed,
+      }
+    }),
+
+  openModeMenu: () =>
+    set({
+      ...CLOSED_MODALS,
+      modeMenuOpen: true,
+    }),
+
+  closeModeMenu: () => set({ modeMenuOpen: false }),
+
+  openPortalQuiz: () =>
+    set({
+      ...CLOSED_MODALS,
+      portalQuizOpen: true,
+    }),
+
+  closePortalQuiz: () => set({ portalQuizOpen: false }),
+
+  submitPortalQuiz: (scorePercent) =>
+    set((state) => {
+      const clampedScore = Math.max(0, Math.min(100, Math.round(scorePercent)))
+      const passedNow = clampedScore >= 80
+      const nextPassed = state.quizPassed || passedNow
+      return {
+        quizBestScore: Math.max(state.quizBestScore, clampedScore),
+        quizPassed: nextPassed,
+        portalUnlocked: state.gameMode === 'free' || nextPassed,
+      }
+    }),
 
   toggleEraMode: () => {
     const state = get()
@@ -128,216 +186,71 @@ export const useArchiveStore = create((set, get) => ({
   },
 
   setIndexOpen: (open) =>
-    set((state) => ({
-      isIndexOpen: Boolean(open),
-      selectedExhibit: open ? null : state.selectedExhibit,
-      isEpilogueOpen: open ? false : state.isEpilogueOpen,
-      isGuideOpen: open ? false : state.isGuideOpen,
-      isIotOpen: open ? false : state.isIotOpen,
-      isCasinoOpen: open ? false : state.isCasinoOpen,
-      isLasergameOpen: open ? false : state.isLasergameOpen,
-      isForgeOpen: open ? false : state.isForgeOpen,
-    })),
+    set((state) => (open ? { ...CLOSED_MODALS, isIndexOpen: true } : { ...state, isIndexOpen: false })),
 
   toggleIndex: () =>
-    set((state) => {
-      const nextOpen = !state.isIndexOpen
-      return {
-        isIndexOpen: nextOpen,
-        selectedExhibit: nextOpen ? null : state.selectedExhibit,
-        isEpilogueOpen: nextOpen ? false : state.isEpilogueOpen,
-        isGuideOpen: nextOpen ? false : state.isGuideOpen,
-        isIotOpen: nextOpen ? false : state.isIotOpen,
-        isCasinoOpen: nextOpen ? false : state.isCasinoOpen,
-        isLasergameOpen: nextOpen ? false : state.isLasergameOpen,
-        isForgeOpen: nextOpen ? false : state.isForgeOpen,
-      }
-    }),
+    set((state) => (state.isIndexOpen ? { isIndexOpen: false } : { ...CLOSED_MODALS, isIndexOpen: true })),
 
   setGuideOpen: (open) =>
-    set((state) => ({
-      isGuideOpen: Boolean(open),
-      selectedExhibit: open ? null : state.selectedExhibit,
-      isIndexOpen: open ? false : state.isIndexOpen,
-      isEpilogueOpen: open ? false : state.isEpilogueOpen,
-      isIotOpen: open ? false : state.isIotOpen,
-      isCasinoOpen: open ? false : state.isCasinoOpen,
-      isLasergameOpen: open ? false : state.isLasergameOpen,
-      isForgeOpen: open ? false : state.isForgeOpen,
-    })),
+    set((state) => (open ? { ...CLOSED_MODALS, isGuideOpen: true } : { ...state, isGuideOpen: false })),
 
   openGuideVoice: () =>
     set((state) => ({
+      ...CLOSED_MODALS,
       isGuideOpen: true,
       guideVoiceNonce: state.guideVoiceNonce + 1,
-      selectedExhibit: null,
-      isIndexOpen: false,
-      isEpilogueOpen: false,
-      isIotOpen: false,
-      isCasinoOpen: false,
-      isLasergameOpen: false,
-      isForgeOpen: false,
     })),
 
   toggleGuide: () =>
-    set((state) => {
-      const nextOpen = !state.isGuideOpen
-      return {
-        isGuideOpen: nextOpen,
-        selectedExhibit: nextOpen ? null : state.selectedExhibit,
-        isIndexOpen: nextOpen ? false : state.isIndexOpen,
-        isEpilogueOpen: nextOpen ? false : state.isEpilogueOpen,
-        isIotOpen: nextOpen ? false : state.isIotOpen,
-        isCasinoOpen: nextOpen ? false : state.isCasinoOpen,
-        isLasergameOpen: nextOpen ? false : state.isLasergameOpen,
-        isForgeOpen: nextOpen ? false : state.isForgeOpen,
-      }
-    }),
+    set((state) => (state.isGuideOpen ? { isGuideOpen: false } : { ...CLOSED_MODALS, isGuideOpen: true })),
 
   setIotOpen: (open) =>
-    set((state) => ({
-      isIotOpen: Boolean(open),
-      selectedExhibit: open ? null : state.selectedExhibit,
-      isIndexOpen: open ? false : state.isIndexOpen,
-      isEpilogueOpen: open ? false : state.isEpilogueOpen,
-      isGuideOpen: open ? false : state.isGuideOpen,
-      isCasinoOpen: open ? false : state.isCasinoOpen,
-      isLasergameOpen: open ? false : state.isLasergameOpen,
-      isForgeOpen: open ? false : state.isForgeOpen,
-    })),
+    set((state) => (open ? { ...CLOSED_MODALS, isIotOpen: true } : { ...state, isIotOpen: false })),
 
   toggleIot: () =>
-    set((state) => {
-      const nextOpen = !state.isIotOpen
-      return {
-        isIotOpen: nextOpen,
-        selectedExhibit: nextOpen ? null : state.selectedExhibit,
-        isIndexOpen: nextOpen ? false : state.isIndexOpen,
-        isEpilogueOpen: nextOpen ? false : state.isEpilogueOpen,
-        isGuideOpen: nextOpen ? false : state.isGuideOpen,
-        isCasinoOpen: nextOpen ? false : state.isCasinoOpen,
-        isLasergameOpen: nextOpen ? false : state.isLasergameOpen,
-        isForgeOpen: nextOpen ? false : state.isForgeOpen,
-      }
-    }),
+    set((state) => (state.isIotOpen ? { isIotOpen: false } : { ...CLOSED_MODALS, isIotOpen: true })),
 
   setCasinoOpen: (open) =>
-    set((state) => ({
-      isCasinoOpen: Boolean(open),
-      selectedExhibit: open ? null : state.selectedExhibit,
-      isIndexOpen: open ? false : state.isIndexOpen,
-      isEpilogueOpen: open ? false : state.isEpilogueOpen,
-      isGuideOpen: open ? false : state.isGuideOpen,
-      isIotOpen: open ? false : state.isIotOpen,
-      isLasergameOpen: open ? false : state.isLasergameOpen,
-      isForgeOpen: open ? false : state.isForgeOpen,
-    })),
+    set((state) => (open ? { ...CLOSED_MODALS, isCasinoOpen: true } : { ...state, isCasinoOpen: false })),
 
   toggleCasino: () =>
-    set((state) => {
-      const nextOpen = !state.isCasinoOpen
-      return {
-        isCasinoOpen: nextOpen,
-        selectedExhibit: nextOpen ? null : state.selectedExhibit,
-        isIndexOpen: nextOpen ? false : state.isIndexOpen,
-        isEpilogueOpen: nextOpen ? false : state.isEpilogueOpen,
-        isGuideOpen: nextOpen ? false : state.isGuideOpen,
-        isIotOpen: nextOpen ? false : state.isIotOpen,
-        isLasergameOpen: nextOpen ? false : state.isLasergameOpen,
-        isForgeOpen: nextOpen ? false : state.isForgeOpen,
-      }
-    }),
+    set((state) => (state.isCasinoOpen ? { isCasinoOpen: false } : { ...CLOSED_MODALS, isCasinoOpen: true })),
 
   setLasergameOpen: (open) =>
-    set((state) => ({
-      isLasergameOpen: Boolean(open),
-      selectedExhibit: open ? null : state.selectedExhibit,
-      isIndexOpen: open ? false : state.isIndexOpen,
-      isEpilogueOpen: open ? false : state.isEpilogueOpen,
-      isGuideOpen: open ? false : state.isGuideOpen,
-      isIotOpen: open ? false : state.isIotOpen,
-      isCasinoOpen: open ? false : state.isCasinoOpen,
-      isForgeOpen: open ? false : state.isForgeOpen,
-    })),
+    set((state) => (open ? { ...CLOSED_MODALS, isLasergameOpen: true } : { ...state, isLasergameOpen: false })),
 
   toggleLasergame: () =>
-    set((state) => {
-      const nextOpen = !state.isLasergameOpen
-      return {
-        isLasergameOpen: nextOpen,
-        selectedExhibit: nextOpen ? null : state.selectedExhibit,
-        isIndexOpen: nextOpen ? false : state.isIndexOpen,
-        isEpilogueOpen: nextOpen ? false : state.isEpilogueOpen,
-        isGuideOpen: nextOpen ? false : state.isGuideOpen,
-        isIotOpen: nextOpen ? false : state.isIotOpen,
-        isCasinoOpen: nextOpen ? false : state.isCasinoOpen,
-        isForgeOpen: nextOpen ? false : state.isForgeOpen,
-      }
-    }),
+    set((state) =>
+      state.isLasergameOpen ? { isLasergameOpen: false } : { ...CLOSED_MODALS, isLasergameOpen: true },
+    ),
 
   setForgeOpen: (open) =>
-    set((state) => ({
-      isForgeOpen: Boolean(open),
-      selectedExhibit: open ? null : state.selectedExhibit,
-      isIndexOpen: open ? false : state.isIndexOpen,
-      isEpilogueOpen: open ? false : state.isEpilogueOpen,
-      isGuideOpen: open ? false : state.isGuideOpen,
-      isIotOpen: open ? false : state.isIotOpen,
-      isCasinoOpen: open ? false : state.isCasinoOpen,
-      isLasergameOpen: open ? false : state.isLasergameOpen,
-    })),
+    set((state) => (open ? { ...CLOSED_MODALS, isForgeOpen: true } : { ...state, isForgeOpen: false })),
 
   toggleForge: () =>
-    set((state) => {
-      const nextOpen = !state.isForgeOpen
-      return {
-        isForgeOpen: nextOpen,
-        selectedExhibit: nextOpen ? null : state.selectedExhibit,
-        isIndexOpen: nextOpen ? false : state.isIndexOpen,
-        isEpilogueOpen: nextOpen ? false : state.isEpilogueOpen,
-        isGuideOpen: nextOpen ? false : state.isGuideOpen,
-        isIotOpen: nextOpen ? false : state.isIotOpen,
-        isCasinoOpen: nextOpen ? false : state.isCasinoOpen,
-        isLasergameOpen: nextOpen ? false : state.isLasergameOpen,
-      }
-    }),
+    set((state) => (state.isForgeOpen ? { isForgeOpen: false } : { ...CLOSED_MODALS, isForgeOpen: true })),
 
   sendSynthesisToGuide: (synthesis) => {
     if (!synthesis) return
     set({
-      isForgeOpen: false,
+      ...CLOSED_MODALS,
       isGuideOpen: true,
       forgeGuidePayload: {
         ...synthesis,
         nonce: Date.now() + Math.random(),
       },
-      selectedExhibit: null,
-      isIndexOpen: false,
-      isEpilogueOpen: false,
-      isIotOpen: false,
-      isCasinoOpen: false,
-      isLasergameOpen: false,
     })
   },
 
   set404Open: (open) =>
-    set((state) => ({
-      is404Open: Boolean(open),
-      selectedExhibit: open ? null : state.selectedExhibit,
-      isIndexOpen: open ? false : state.isIndexOpen,
-      isEpilogueOpen: open ? false : state.isEpilogueOpen,
-      isGuideOpen: open ? false : state.isGuideOpen,
-      isIotOpen: open ? false : state.isIotOpen,
-      isCasinoOpen: open ? false : state.isCasinoOpen,
-      isLasergameOpen: open ? false : state.isLasergameOpen,
-      isForgeOpen: open ? false : state.isForgeOpen,
-    })),
+    set((state) => (open ? { ...CLOSED_MODALS, is404Open: true } : { ...state, is404Open: false })),
 
   startTeleport: ({ destinationLabel, targetPos, targetYaw }) => {
     const state = get()
     if (state.teleportState) return
     soundEngine.playTeleportWarp()
     set({
+      ...CLOSED_MODALS,
       teleportState: {
         id: Date.now() + Math.random(),
         startedAt: performance.now(),
@@ -345,14 +258,6 @@ export const useArchiveStore = create((set, get) => ({
         targetPos,
         targetYaw,
       },
-      isCasinoOpen: false,
-      isLasergameOpen: false,
-      isForgeOpen: false,
-      isIndexOpen: false,
-      isGuideOpen: false,
-      isIotOpen: false,
-      isEpilogueOpen: false,
-      selectedExhibit: null,
       hoveredExhibit: null,
     })
   },
@@ -379,14 +284,8 @@ export const useArchiveStore = create((set, get) => ({
       soundEngine.playEpilogueChord()
     }
     set({
+      ...CLOSED_MODALS,
       isEpilogueOpen: true,
-      selectedExhibit: null,
-      isIndexOpen: false,
-      isGuideOpen: false,
-      isIotOpen: false,
-      isCasinoOpen: false,
-      isLasergameOpen: false,
-      isForgeOpen: false,
     })
   },
 
@@ -394,33 +293,23 @@ export const useArchiveStore = create((set, get) => ({
 
   requestRecenter: () =>
     set((state) => ({
+      ...CLOSED_MODALS,
       recenterNonce: state.recenterNonce + 1,
-      isIndexOpen: false,
-      isEpilogueOpen: false,
-      isGuideOpen: false,
-      isIotOpen: false,
-      isCasinoOpen: false,
-      isLasergameOpen: false,
-      isForgeOpen: false,
-      selectedExhibit: null,
     })),
 
   restartVisit: () =>
     set((state) => ({
+      ...CLOSED_MODALS,
       discoveredIds: [],
       isComplete: false,
       introDone: true,
       isCinematicPlaying: false,
       eraMode: '2046',
+      quizPassed: false,
+      quizBestScore: 0,
+      portalUnlocked: state.gameMode === 'free',
       teleportState: null,
-      selectedExhibit: null,
       hoveredExhibit: null,
-      isIndexOpen: false,
-      isEpilogueOpen: false,
-      isGuideOpen: false,
-      isIotOpen: false,
-      isCasinoOpen: false,
-      isLasergameOpen: false,
       recenterNonce: state.recenterNonce + 1,
     })),
 
@@ -442,14 +331,8 @@ export const useArchiveStore = create((set, get) => ({
       }
 
       return {
+        ...CLOSED_MODALS,
         selectedExhibit: exhibit,
-        isIndexOpen: false,
-        isEpilogueOpen: false,
-        isGuideOpen: false,
-        isIotOpen: false,
-        isCasinoOpen: false,
-        isLasergameOpen: false,
-        isForgeOpen: false,
         discoveredIds: nextDiscovered,
         isComplete: nextComplete,
       }
