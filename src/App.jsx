@@ -1,0 +1,51 @@
+import { Suspense } from 'react'
+import { Canvas } from '@react-three/fiber'
+import { Physics } from '@react-three/rapier'
+import { Bloom, EffectComposer } from '@react-three/postprocessing'
+import { Perf } from 'r3f-perf'
+import { MuseumRoom } from './components/scene/MuseumRoom'
+import { PlayerController } from './components/scene/PlayerController'
+import { HudOverlay } from './components/scene/HudOverlay'
+import { ExhibitStand } from './components/exhibits/ExhibitStand'
+import { ArchiveModal } from './components/exhibits/ArchiveModal'
+import { IntroOverlay } from './components/ui/IntroOverlay'
+import { ArchiveIndex } from './components/ui/ArchiveIndex'
+import { EpilogueModal } from './components/ui/EpilogueModal'
+import { EXHIBITS } from './data/exhibitData'
+
+export default function App() {
+  return (
+    <main className="museum-viewport">
+      <div id="museum-canvas-container" className="canvas-container">
+        <Canvas
+          shadows
+          dpr={[1, 2]}
+          camera={{ fov: 60, near: 0.1, far: 400, position: [0, 1.7, 8.2] }}
+          gl={{ antialias: true, powerPreference: 'high-performance' }}
+        >
+          {import.meta.env.DEV && <Perf position="top-left" />}
+
+          <Suspense fallback={null}>
+            <Physics gravity={[0, -9.81, 0]}>
+              <MuseumRoom />
+              {EXHIBITS.map((exhibit) => (
+                <ExhibitStand key={exhibit.id} exhibit={exhibit} />
+              ))}
+              <PlayerController />
+            </Physics>
+          </Suspense>
+
+          <EffectComposer multisampling={4}>
+            <Bloom mipmapBlur luminanceThreshold={1} intensity={0.75} />
+          </EffectComposer>
+        </Canvas>
+      </div>
+
+      <IntroOverlay />
+      <HudOverlay />
+      <ArchiveModal />
+      <ArchiveIndex />
+      <EpilogueModal />
+    </main>
+  )
+}

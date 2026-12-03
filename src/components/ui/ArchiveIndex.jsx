@@ -1,0 +1,167 @@
+import { useEffect, useId, useRef } from 'react'
+import { useArchiveStore } from '../../store/useArchiveStore'
+import { EXHIBITS } from '../../data/exhibitData'
+
+export function ArchiveIndex() {
+  const dialogRef = useRef(null)
+  const titleId = useId()
+
+  const isIndexOpen = useArchiveStore((state) => state.isIndexOpen)
+  const discoveredIds = useArchiveStore((state) => state.discoveredIds)
+  const isComplete = useArchiveStore((state) => state.isComplete)
+  const setIndexOpen = useArchiveStore((state) => state.setIndexOpen)
+  const selectExhibit = useArchiveStore((state) => state.selectExhibit)
+  const requestRecenter = useArchiveStore((state) => state.requestRecenter)
+
+  useEffect(() => {
+    const dialog = dialogRef.current
+    if (!dialog) return
+
+    if (isIndexOpen) {
+      if (!dialog.open) {
+        dialog.showModal()
+      }
+    } else if (dialog.open) {
+      dialog.close()
+    }
+  }, [isIndexOpen])
+
+  // Fallback progressif de light-dismiss quand closedBy n'est pas supporté
+  useEffect(() => {
+    const dialog = dialogRef.current
+    if (!dialog || 'closedBy' in HTMLDialogElement.prototype) return
+
+    const isOutside = (event) => {
+      const rect = dialog.getBoundingClientRect()
+      return (
+        event.clientX < rect.left ||
+        event.clientX > rect.right ||
+        event.clientY < rect.top ||
+        event.clientY > rect.bottom
+      )
+    }
+
+    let pressedOutside = false
+    const onPointerDown = (event) => {
+      pressedOutside = isOutside(event)
+    }
+    const onPointerUp = (event) => {
+      if (pressedOutside && isOutside(event)) {
+        dialog.close()
+      }
+      pressedOutside = false
+    }
+
+    dialog.addEventListener('pointerdown', onPointerDown)
+    dialog.addEventListener('pointerup', onPointerUp)
+    return () => {
+      dialog.removeEventListener('pointerdown', onPointerDown)
+      dialog.removeEventListener('pointerup', onPointerUp)
+    }
+  }, [])
+
+  const handleClose = () => {
+    const dialog = dialogRef.current
+    if (dialog) {
+      dialog.returnValue = ''
+    }
+    setIndexOpen(false)
+  }
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className="archive-dialog archive-index-dialog"
+      aria-labelledby={titleId}
+      closedby="any"
+      onClose={handleClose}
+    >
+      {isIndexOpen && (
+        <section className="archive-sheet">
+          <header className="archive-sheet__header">
+            <div className="archive-sheet__eyebrow">
+              <span className="archive-tag">INDEX DE LA GALERIE</span>
+              <span className="archive-divider" aria-hidden="true">
+                /
+              </span>
+              <span>
+                {discoveredIds.length} / {EXHIBITS.length} ARCHIVES CONSULTÉES
+              </span>
+            </div>
+            <h1 id={titleId} className="archive-sheet__title">
+              Répertoire des Archives
+            </h1>
+            <p className="archive-sheet__subtitle">
+              {isComplete
+                ? 'Synthèse complète : le Sanctuaire de Synthèse au mur Nord est déverrouillé.'
+                : 'Consultez les 5 fragments dans la galerie pour déverrouiller le Sanctuaire Nord.'}
+            </p>
+          </header>
+
+          <ul className="index-list">
+            {EXHIBITS.map((exhibit, idx) => {
+              const discovered = discoveredIds.includes(exhibit.id)
+              return (
+                <li
+                  key={exhibit.id}
+                  className={`index-row ${discovered ? 'index-row--discovered' : ''}`}
+                >
+                  <div className="index-row__info">
+                    <div className="index-row__meta">
+                      <span
+                        className="index-row__swatch"
+                        style={{ backgroundColor: exhibit.accentColor }}
+                        aria-hidden="true"
+                      />
+                      <span className="index-row__code">
+                        0{idx + 1} · {exhibit.id}
+                      </span>
+                      <span className="index-row__cat">{exhibit.category}</span>
+                      <span className="index-row__year">{exhibit.year}</span>
+                    </div>
+                    <div className="index-row__title">{exhibit.title}</div>
+                  </div>
+
+                  <div className="index-row__actions">
+                    <span
+                      className={`index-status ${discovered ? 'index-status--done' : 'index-status--pending'}`}
+                    >
+                      {discovered ? 'CONSULTÉE' : 'NON CONSULTÉE'}
+                    </span>
+                    {discovered ? (
+                      <button
+                        type="button"
+                        className="index-read-btn"
+                        onClick={() => selectExhibit(exhibit)}
+                      >
+                        Relire
+                      </button>
+                    ) : (
+                      <span className="index-pending-hint">En galerie</span>
+                    )}
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+
+          <footer className="archive-sheet__footer index-footer">
+            <button
+              type="button"
+              className="index-recenter-btn"
+              onClick={requestRecenter}
+            >
+              Se recentrer dans la salle
+            </button>
+
+            <form method="dialog">
+              <button type="submit" value="close" className="archive-close-btn" autoFocus>
+                Fermer
+              </button>
+            </form>
+          </footer>
+        </section>
+      )}
+    </dialog>
+  )
+}
