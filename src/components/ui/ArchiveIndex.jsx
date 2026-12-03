@@ -11,7 +11,9 @@ export function ArchiveIndex() {
   const isComplete = useArchiveStore((state) => state.isComplete)
   const setIndexOpen = useArchiveStore((state) => state.setIndexOpen)
   const selectExhibit = useArchiveStore((state) => state.selectExhibit)
+  const teleportToExhibit = useArchiveStore((state) => state.teleportToExhibit)
   const requestRecenter = useArchiveStore((state) => state.requestRecenter)
+  const replayIntro = useArchiveStore((state) => state.replayIntro)
   const set404Open = useArchiveStore((state) => state.set404Open)
 
   useEffect(() => {
@@ -129,7 +131,14 @@ export function ArchiveIndex() {
                     >
                       {discovered ? 'CONSULTÉE' : 'NON CONSULTÉE'}
                     </span>
-                    {discovered ? (
+                    <button
+                      type="button"
+                      className="index-read-btn index-warp-btn"
+                      onClick={() => teleportToExhibit(exhibit)}
+                    >
+                      S&apos;y rendre
+                    </button>
+                    {discovered && (
                       <button
                         type="button"
                         className="index-read-btn"
@@ -137,8 +146,6 @@ export function ArchiveIndex() {
                       >
                         Relire
                       </button>
-                    ) : (
-                      <span className="index-pending-hint">En galerie</span>
                     )}
                   </div>
                 </li>
@@ -154,6 +161,13 @@ export function ArchiveIndex() {
                 onClick={requestRecenter}
               >
                 Se recentrer dans la salle
+              </button>
+              <button
+                type="button"
+                className="index-recenter-btn"
+                onClick={replayIntro}
+              >
+                Revoir l&apos;intro
               </button>
               <button
                 type="button"

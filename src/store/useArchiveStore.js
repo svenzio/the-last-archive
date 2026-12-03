@@ -1,21 +1,41 @@
 import { create } from 'zustand'
 import { EXHIBITS } from '../data/exhibitData'
 import { soundEngine } from '../audio/soundEngine'
+import { narratorEngine } from '../ai/narratorEngine'
+
+function computeExhibitApproach(exhibit) {
+  const [ex, , ez] = exhibit.position
+  let px = 0
+  let pz = 3.6
+  if (Math.abs(ex) > 0.5 || Math.abs(ez) > 0.5) {
+    const len = Math.hypot(ex, ez) || 1
+    px = ex - (ex / len) * 3.4
+    pz = ez - (ez / len) * 3.4
+  }
+  const targetYaw = Math.atan2(-(ex - px), -(ez - pz))
+  return {
+    targetPos: [px, 1.15, pz],
+    targetYaw,
+  }
+}
 
 export const useArchiveStore = create((set, get) => ({
   hasEntered: false,
   isCinematicPlaying: false,
+  cinematicStartedAt: 0,
+  cinematicFadeOut: false,
+  teleportState: null,
   isMuted: false,
   isComplete: false,
   isIndexOpen: false,
   isEpilogueOpen: false,
   isGuideOpen: false,
+  guideVoiceNonce: 0,
   isIotOpen: false,
   isCasinoOpen: false,
   isLasergameOpen: false,
   is404Open: false,
   recenterNonce: 0,
-  focusTarget: null,
   selectedExhibit: null,
   hoveredExhibit: null,
   isPointerLocked: false,
@@ -25,21 +45,61 @@ export const useArchiveStore = create((set, get) => ({
     const { isMuted } = get()
     soundEngine.start()
     soundEngine.setMuted(isMuted)
+    narratorEngine.setMuted(isMuted)
     soundEngine.playTimeWarp()
-    set({ hasEntered: true, isCinematicPlaying: true })
+    soundEngine.startCinematicScore()
+    set({
+      hasEntered: true,
+      isCinematicPlaying: true,
+      cinematicStartedAt: performance.now(),
+      cinematicFadeOut: false,
+    })
   },
 
-  finishCinematic: () => set({ isCinematicPlaying: false }),
+  replayIntro: () => {
+    const { isMuted } = get()
+    soundEngine.start()
+    soundEngine.setMuted(isMuted)
+    narratorEngine.setMuted(isMuted)
+    soundEngine.playTimeWarp()
+    soundEngine.startCinematicScore()
+    set((state) => ({
+      hasEntered: true,
+      isCinematicPlaying: true,
+      cinematicStartedAt: performance.now(),
+      cinematicFadeOut: false,
+      teleportState: null,
+      isIndexOpen: false,
+      isEpilogueOpen: false,
+      isGuideOpen: false,
+      isIotOpen: false,
+      isCasinoOpen: false,
+      isLasergameOpen: false,
+      selectedExhibit: null,
+      recenterNonce: state.recenterNonce + 1,
+    }))
+  },
+
+  finishCinematic: () => {
+    narratorEngine.stop()
+    soundEngine.stopCinematicScore()
+    set({ isCinematicPlaying: false, cinematicFadeOut: true })
+    setTimeout(() => {
+      set({ cinematicFadeOut: false })
+    }, 650)
+  },
 
   setMuted: (muted) => {
     const nextMuted = Boolean(muted)
     soundEngine.setMuted(nextMuted)
+    narratorEngine.setMuted(nextMuted)
     set({ isMuted: nextMuted })
   },
 
   toggleMute: () => {
     const nextMuted = !get().isMuted
     soundEngine.setMuted(nextMuted)
+    narratorEngine.setMuted(nextMuted)
     set({ isMuted: nextMuted })
   },
 
@@ -77,6 +137,18 @@ export const useArchiveStore = create((set, get) => ({
       isIotOpen: open ? false : state.isIotOpen,
       isCasinoOpen: open ? false : state.isCasinoOpen,
       isLasergameOpen: open ? false : state.isLasergameOpen,
+    })),
+
+  openGuideVoice: () =>
+    set((state) => ({
+      isGuideOpen: true,
+      guideVoiceNonce: state.guideVoiceNonce + 1,
+      selectedExhibit: null,
+      isIndexOpen: false,
+      isEpilogueOpen: false,
+      isIotOpen: false,
+      isCasinoOpen: false,
+      isLasergameOpen: false,
     })),
 
   toggleGuide: () =>
@@ -180,9 +252,18 @@ export const useArchiveStore = create((set, get) => ({
       isLasergameOpen: open ? false : state.isLasergameOpen,
     })),
 
-  focusExhibit: (exhibit) =>
+  startTeleport: ({ destinationLabel, targetPos, targetYaw }) => {
+    const state = get()
+    if (state.teleportState) return
+    soundEngine.playTeleportWarp()
     set({
-      focusTarget: { exhibit, nonce: Date.now() },
+      teleportState: {
+        id: Date.now() + Math.random(),
+        startedAt: performance.now(),
+        destinationLabel: destinationLabel || 'ARCHIVE 2046',
+        targetPos,
+        targetYaw,
+      },
       isCasinoOpen: false,
       isLasergameOpen: false,
       isIndexOpen: false,
@@ -190,7 +271,25 @@ export const useArchiveStore = create((set, get) => ({
       isIotOpen: false,
       isEpilogueOpen: false,
       selectedExhibit: null,
-    }),
+      hoveredExhibit: null,
+    })
+  },
+
+  finishTeleport: () => set({ teleportState: null }),
+
+  teleportToExhibit: (exhibit) => {
+    if (!exhibit) return
+    const { targetPos, targetYaw } = computeExhibitApproach(exhibit)
+    get().startTeleport({
+      destinationLabel: `${exhibit.title.toUpperCase()} (${exhibit.year})`,
+      targetPos,
+      targetYaw,
+    })
+  },
+
+  focusExhibit: (exhibit) => {
+    get().teleportToExhibit(exhibit)
+  },
 
   openEpilogue: () => {
     const state = get()
@@ -227,6 +326,7 @@ export const useArchiveStore = create((set, get) => ({
       discoveredIds: [],
       isComplete: false,
       isCinematicPlaying: false,
+      teleportState: null,
       selectedExhibit: null,
       hoveredExhibit: null,
       isIndexOpen: false,

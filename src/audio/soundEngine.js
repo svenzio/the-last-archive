@@ -7,6 +7,8 @@ class ProceduralSoundEngine {
     this.ambientStarted = false
     this.muted = false
     this.ambientNodes = []
+    this.cinematicNodes = []
+    this.cinematicGain = null
     this.completeTimer = null
   }
 
@@ -139,6 +141,122 @@ class ProceduralSoundEngine {
     chimeGain.connect(this.masterGain)
     chimeOsc.start(tArrive)
     chimeOsc.stop(tArrive + 0.9)
+  }
+
+  startCinematicScore() {
+    const ctx = this._ensureContext()
+    if (!ctx || !this.masterGain) return
+    this.stopCinematicScore()
+
+    const now = ctx.currentTime
+    const scoreGain = ctx.createGain()
+    scoreGain.gain.setValueAtTime(0.0001, now)
+    scoreGain.gain.linearRampToValueAtTime(0.08, now + 1.8)
+    scoreGain.connect(this.masterGain)
+
+    // Filtre passe-bas évolutif sur 35 secondes
+    const filter = ctx.createBiquadFilter()
+    filter.type = 'lowpass'
+    filter.Q.setValueAtTime(1.8, now)
+    filter.frequency.setValueAtTime(180, now)
+    filter.frequency.linearRampToValueAtTime(620, now + 18)
+    filter.frequency.linearRampToValueAtTime(360, now + 35)
+    filter.connect(scoreGain)
+
+    // LFO lent d'oscillation atmosphérique
+    const lfo = ctx.createOscillator()
+    const lfoGain = ctx.createGain()
+    lfo.type = 'sine'
+    lfo.frequency.setValueAtTime(0.14, now)
+    lfoGain.gain.setValueAtTime(42, now)
+    lfo.connect(lfoGain)
+    lfoGain.connect(filter.frequency)
+    lfo.start(now)
+
+    // Nappe cinématique évolutive (Ré1 + La1 + Mi2 + Fa#2 doux)
+    const chord = [
+      { type: 'sine', freq: 73.42, gain: 0.48 },
+      { type: 'triangle', freq: 110.0, gain: 0.25 },
+      { type: 'sawtooth', freq: 146.83, gain: 0.12 },
+      { type: 'sine', freq: 220.0, gain: 0.16 },
+    ]
+
+    const created = [lfo, lfoGain, filter, scoreGain]
+    chord.forEach(({ type, freq, gain }) => {
+      const osc = ctx.createOscillator()
+      const g = ctx.createGain()
+      osc.type = type
+      osc.frequency.setValueAtTime(freq, now)
+      g.gain.setValueAtTime(gain, now)
+      osc.connect(g)
+      g.connect(filter)
+      osc.start(now)
+      created.push(osc, g)
+    })
+
+    this.cinematicGain = scoreGain
+    this.cinematicNodes = created
+  }
+
+  stopCinematicScore() {
+    if (!this.ctx || this.cinematicNodes.length === 0) return
+    const now = this.ctx.currentTime
+    const nodesToStop = this.cinematicNodes
+    const gainNode = this.cinematicGain
+    this.cinematicNodes = []
+    this.cinematicGain = null
+
+    if (gainNode) {
+      try {
+        gainNode.gain.cancelScheduledValues(now)
+        gainNode.gain.setValueAtTime(Math.max(0.0001, gainNode.gain.value), now)
+        gainNode.gain.linearRampToValueAtTime(0.0001, now + 0.45)
+      } catch {
+        // Ignore
+      }
+    }
+
+    setTimeout(() => {
+      nodesToStop.forEach((node) => {
+        try {
+          if (typeof node.stop === 'function') node.stop()
+          if (typeof node.disconnect === 'function') node.disconnect()
+        } catch {
+          // Ignore already stopped
+        }
+      })
+    }, 520)
+  }
+
+  playActTransition() {
+    const ctx = this._ensureContext()
+    if (!ctx || !this.masterGain) return
+
+    const now = ctx.currentTime
+    const filter = ctx.createBiquadFilter()
+    filter.type = 'lowpass'
+    filter.frequency.setValueAtTime(1600, now)
+    filter.connect(this.masterGain)
+
+    // Souffle harmonique grave + note cristalline de transition d'acte
+    const notes = [
+      { type: 'sine', f0: 146.83, f1: 110.0, peak: 0.06, dur: 0.7 },
+      { type: 'triangle', f0: 440.0, f1: 587.33, peak: 0.035, dur: 0.55 },
+    ]
+    notes.forEach(({ type, f0, f1, peak, dur }) => {
+      const osc = ctx.createOscillator()
+      const env = ctx.createGain()
+      osc.type = type
+      osc.frequency.setValueAtTime(f0, now)
+      osc.frequency.exponentialRampToValueAtTime(f1, now + dur)
+      env.gain.setValueAtTime(0.0001, now)
+      env.gain.linearRampToValueAtTime(peak, now + 0.06)
+      env.gain.exponentialRampToValueAtTime(0.0001, now + dur)
+      osc.connect(env)
+      env.connect(filter)
+      osc.start(now)
+      osc.stop(now + dur + 0.03)
+    })
   }
 
   setMuted(muted) {
@@ -457,6 +575,82 @@ class ProceduralSoundEngine {
     osc2.start(now)
     osc1.stop(now + dur + 0.02)
     osc2.stop(now + dur + 0.02)
+  }
+
+  playTeleportWarp() {
+    const ctx = this._ensureContext()
+    if (!ctx || !this.masterGain) return
+
+    const now = ctx.currentTime
+    const peakTime = now + 0.55
+
+    // 1. Balayage fréquentiel ascendant (accélération 0 -> 0.55 s)
+    const bp = ctx.createBiquadFilter()
+    bp.type = 'bandpass'
+    bp.Q.setValueAtTime(3.0, now)
+    bp.frequency.setValueAtTime(280, now)
+    bp.frequency.exponentialRampToValueAtTime(2600, peakTime)
+    bp.connect(this.masterGain)
+
+    const warpVoices = [
+      { type: 'sawtooth', f0: 120, f1: 880, peak: 0.05 },
+      { type: 'sine', f0: 180, f1: 1320, peak: 0.045 },
+    ]
+    warpVoices.forEach(({ type, f0, f1, peak }) => {
+      const osc = ctx.createOscillator()
+      const env = ctx.createGain()
+      osc.type = type
+      osc.frequency.setValueAtTime(f0, now)
+      osc.frequency.exponentialRampToValueAtTime(f1, peakTime)
+      env.gain.setValueAtTime(0.0001, now)
+      env.gain.linearRampToValueAtTime(peak, peakTime - 0.04)
+      env.gain.exponentialRampToValueAtTime(0.0001, peakTime + 0.09)
+      osc.connect(env)
+      env.connect(bp)
+      osc.start(now)
+      osc.stop(peakTime + 0.12)
+    })
+
+    // 2. Impact sub-bass au pic exact de téléportation (0.55 s)
+    const sub = ctx.createOscillator()
+    const subEnv = ctx.createGain()
+    sub.type = 'sine'
+    sub.frequency.setValueAtTime(118, peakTime)
+    sub.frequency.exponentialRampToValueAtTime(36, peakTime + 0.42)
+    subEnv.gain.setValueAtTime(0.0001, peakTime)
+    subEnv.gain.linearRampToValueAtTime(0.11, peakTime + 0.02)
+    subEnv.gain.exponentialRampToValueAtTime(0.0001, peakTime + 0.45)
+    sub.connect(subEnv)
+    subEnv.connect(this.masterGain)
+    sub.start(peakTime)
+    sub.stop(peakTime + 0.48)
+
+    // 3. Réverbération synthétique cristalline (échos décroissants 0.55 s -> 1.25 s)
+    const lp = ctx.createBiquadFilter()
+    lp.type = 'lowpass'
+    lp.frequency.setValueAtTime(3200, peakTime)
+    lp.connect(this.masterGain)
+
+    const shimmerTaps = [
+      { freq: 659.25, delay: 0.0, peak: 0.055, dur: 0.52 },
+      { freq: 987.77, delay: 0.06, peak: 0.042, dur: 0.58 },
+      { freq: 1318.51, delay: 0.14, peak: 0.032, dur: 0.62 },
+      { freq: 1760.0, delay: 0.24, peak: 0.02, dur: 0.65 },
+    ]
+    shimmerTaps.forEach(({ freq, delay, peak, dur }) => {
+      const osc = ctx.createOscillator()
+      const env = ctx.createGain()
+      const t0 = peakTime + delay
+      osc.type = 'sine'
+      osc.frequency.setValueAtTime(freq, t0)
+      env.gain.setValueAtTime(0.0001, t0)
+      env.gain.linearRampToValueAtTime(peak, t0 + 0.02)
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur)
+      osc.connect(env)
+      env.connect(lp)
+      osc.start(t0)
+      osc.stop(t0 + dur + 0.02)
+    })
   }
 }
 

@@ -10,26 +10,9 @@ const noopRaycast = () => null
 const DISCOVERED_RING_COLOR = '#7ce8b8'
 const _standPos = new THREE.Vector3()
 
-// Géométrie de socle sculpté partagée (LatheGeometry = 1 seul mesh au lieu de 3 par socle)
-const PLINTH_PROFILE = [
-  new THREE.Vector2(0.0, 0.0),
-  new THREE.Vector2(1.56, 0.0),
-  new THREE.Vector2(1.42, 0.22),
-  new THREE.Vector2(1.12, 0.25),
-  new THREE.Vector2(0.94, 1.1),
-  new THREE.Vector2(0.42, 1.1),
-  new THREE.Vector2(0.0, 1.1),
-]
-const SHARED_PLINTH_GEO = new THREE.LatheGeometry(PLINTH_PROFILE, 32)
-const SHARED_TOP_RING_GEO = new THREE.TorusGeometry(0.91, 0.032, 12, 44)
-const SHARED_BOTTOM_RING_GEO = new THREE.TorusGeometry(1.38, 0.02, 10, 44)
+// Géométries partagées (les socles + anneaux sont instanciés dans MuseumRoom.jsx pour réduire les draw calls)
 const SHARED_PLAQUE_GEO = new THREE.PlaneGeometry(0.84, 0.42)
 const SHARED_CONE_GEO = new THREE.CylinderGeometry(0.92, 0.4, 1.54, 32, 1, true)
-const SHARED_PLINTH_MAT = new THREE.MeshStandardMaterial({
-  color: '#151b26',
-  roughness: 0.48,
-  metalness: 0.72,
-})
 
 class ModelErrorBoundary extends Component {
   constructor(props) {
@@ -263,9 +246,6 @@ export function ExhibitStand({ exhibit }) {
     [exhibit.rimColor, exhibit.accentColor],
   )
 
-  const ringColor = isDiscovered ? DISCOVERED_RING_COLOR : exhibit.accentColor
-  const ringEmissiveIntensity = isDiscovered ? 1.55 : 2.05
-
   const plaqueTexture = useMemo(
     () => createPlaqueTexture(exhibit, isDiscovered),
     [exhibit, isDiscovered],
@@ -346,33 +326,10 @@ export function ExhibitStand({ exhibit }) {
 
   return (
     <group position={exhibit.position} name={`exhibit-stand-${exhibit.id}`}>
-      {/* Collision physique fixe du socle */}
+      {/* Collision physique fixe du socle (maillages socle & anneaux instanciés dans MuseumRoom) */}
       <RigidBody type="fixed" colliders={false} name={`plinth-collider-${exhibit.id}`}>
         <CylinderCollider args={[0.65, 1.35]} position={[0, 0.65, 0]} />
       </RigidBody>
-
-      {/* Socle sculpté monobloc (LatheGeometry partagée) */}
-      <mesh geometry={SHARED_PLINTH_GEO} material={SHARED_PLINTH_MAT} castShadow receiveShadow />
-
-      {/* Anneau lumineux supérieur (géométrie partagée, -4 buffers VRAM) */}
-      <mesh geometry={SHARED_TOP_RING_GEO} position={[0, 1.11, 0]} rotation={[Math.PI / 2, 0, 0]}>
-        <meshStandardMaterial
-          color={ringColor}
-          emissive={ringColor}
-          emissiveIntensity={ringEmissiveIntensity}
-          toneMapped={false}
-        />
-      </mesh>
-
-      {/* Anneau de statut inférieur (géométrie partagée, -4 buffers VRAM) */}
-      <mesh geometry={SHARED_BOTTOM_RING_GEO} position={[0, 0.24, 0]} rotation={[Math.PI / 2, 0, 0]}>
-        <meshStandardMaterial
-          color={ringColor}
-          emissive={ringColor}
-          emissiveIntensity={isDiscovered ? 1.4 : 1.25}
-          toneMapped={false}
-        />
-      </mesh>
 
       {/* Plaque diégétique inclinée orientée vers le visiteur */}
       {plaqueTexture && (

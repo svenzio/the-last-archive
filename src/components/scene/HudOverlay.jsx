@@ -5,6 +5,7 @@ import { EXHIBITS } from '../../data/exhibitData'
 export function HudOverlay() {
   const hasEntered = useArchiveStore((state) => state.hasEntered)
   const isCinematicPlaying = useArchiveStore((state) => state.isCinematicPlaying)
+  const teleportState = useArchiveStore((state) => state.teleportState)
   const isMuted = useArchiveStore((state) => state.isMuted)
   const isComplete = useArchiveStore((state) => state.isComplete)
   const isIndexOpen = useArchiveStore((state) => state.isIndexOpen)
@@ -21,6 +22,7 @@ export function HudOverlay() {
   const toggleMute = useArchiveStore((state) => state.toggleMute)
   const toggleIndex = useArchiveStore((state) => state.toggleIndex)
   const toggleGuide = useArchiveStore((state) => state.toggleGuide)
+  const openGuideVoice = useArchiveStore((state) => state.openGuideVoice)
   const toggleIot = useArchiveStore((state) => state.toggleIot)
   const toggleCasino = useArchiveStore((state) => state.toggleCasino)
   const toggleLasergame = useArchiveStore((state) => state.toggleLasergame)
@@ -29,7 +31,9 @@ export function HudOverlay() {
   useEffect(() => {
     const onKeyDown = (event) => {
       const state = useArchiveStore.getState()
-      if (!state.hasEntered || state.isCinematicPlaying || state.is404Open) return
+      if (!state.hasEntered || state.isCinematicPlaying || state.teleportState || state.is404Open) {
+        return
+      }
       if (event.metaKey || event.ctrlKey || event.altKey) return
 
       // Ne jamais intercepter les touches pendant la saisie dans un champ texte
@@ -50,6 +54,9 @@ export function HudOverlay() {
       } else if (event.code === 'KeyI' || event.key === 'i' || event.key === 'I') {
         event.preventDefault()
         state.toggleGuide()
+      } else if (event.code === 'KeyV' || event.key === 'v' || event.key === 'V') {
+        event.preventDefault()
+        state.openGuideVoice()
       } else if (event.code === 'KeyT' || event.key === 't' || event.key === 'T') {
         event.preventDefault()
         state.toggleIot()
@@ -69,6 +76,7 @@ export function HudOverlay() {
   if (
     !hasEntered ||
     isCinematicPlaying ||
+    teleportState ||
     selectedExhibit ||
     isIndexOpen ||
     isEpilogueOpen ||
@@ -179,6 +187,27 @@ export function HudOverlay() {
 
           <button
             type="button"
+            className="hud-action-btn hud-action-btn--cyan"
+            onClick={stopAnd(openGuideVoice)}
+            aria-label="Parler à l'Archive — dialogue vocal (touche V)"
+          >
+            <svg
+              viewBox="0 0 14 14"
+              width="12"
+              height="12"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              aria-hidden="true"
+            >
+              <rect x="4.8" y="1.5" width="4.4" height="6.8" rx="2.2" />
+              <path d="M2.8 6.8a4.2 4.2 0 0 0 8.4 0M7 11v1.8M5 12.8h4" strokeLinecap="round" />
+            </svg>
+            <span>VOCAL [V]</span>
+          </button>
+
+          <button
+            type="button"
             className="hud-action-btn"
             onClick={stopAnd(toggleIot)}
             aria-label="Ouvrir le Jumeau Numérique Chrono-Pulse 2046 (touche T)"
@@ -197,7 +226,7 @@ export function HudOverlay() {
 
           <button
             type="button"
-            className={`hud-audio-btn ${isMuted ? 'hud-audio-btn--muted' : ''}`}
+            className={`hud-audio-btn hud-audio-btn--full ${isMuted ? 'hud-audio-btn--muted' : ''}`}
             onClick={stopAnd(toggleMute)}
             aria-pressed={!isMuted}
             aria-label={isMuted ? 'Activer le son (touche M)' : 'Couper le son (touche M)'}
@@ -251,12 +280,12 @@ export function HudOverlay() {
               MODE LIBRE — CLIQUEZ SUR LA SCÈNE POUR EXPLORER
             </span>
             <span className="hud-controls__keys">
-              ZQSD : MARCHER · CLIC/E : ARCHIVE · C : BLUFF · I : IA · T : IoT · TAB : INDEX
+              ZQSD : MARCHER · CLIC/E : ARCHIVE · V : VOCAL · C : BLUFF · I : IA · T : IoT · TAB : INDEX
             </span>
           </>
         ) : (
           <span className="hud-controls__keys">
-            ZQSD : MARCHER · CLIC/E : CONSULTER · C : BLUFF · I : IA · T : IoT · ÉCHAP : CURSEUR
+            ZQSD : MARCHER · CLIC/E : CONSULTER · V : VOCAL · C : BLUFF · I : IA · ÉCHAP : CURSEUR
           </span>
         )}
       </footer>

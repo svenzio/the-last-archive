@@ -4,7 +4,23 @@ import { useFrame } from '@react-three/fiber'
 import { MeshReflectorMaterial, Sparkles, Stars } from '@react-three/drei'
 import { CuboidCollider, RigidBody } from '@react-three/rapier'
 import { useArchiveStore } from '../../store/useArchiveStore'
+import { EXHIBITS } from '../../data/exhibitData'
 import '../../shaders/HologramMaterial'
+
+// Géométries partagées des 5 socles et anneaux (instanciés = -28 draw calls GPU)
+const PLINTH_PROFILE = [
+  new THREE.Vector2(0.0, 0.0),
+  new THREE.Vector2(1.56, 0.0),
+  new THREE.Vector2(1.42, 0.22),
+  new THREE.Vector2(1.12, 0.25),
+  new THREE.Vector2(0.94, 1.1),
+  new THREE.Vector2(0.42, 1.1),
+  new THREE.Vector2(0.0, 1.1),
+]
+const SHARED_PLINTH_GEO = new THREE.LatheGeometry(PLINTH_PROFILE, 32)
+const SHARED_TOP_RING_GEO = new THREE.TorusGeometry(0.91, 0.032, 12, 44)
+const SHARED_BOTTOM_RING_GEO = new THREE.TorusGeometry(1.38, 0.02, 10, 44)
+const _tmpRingColor = new THREE.Color()
 
 const ROOM_SIZE = 20
 const ROOM_HEIGHT = 6
@@ -81,6 +97,9 @@ export function MuseumRoom() {
   const wallsRef = useRef(null)
   const ceilingSlabsRef = useRef(null)
   const conduitsRef = useRef(null)
+  const plinthsRef = useRef(null)
+  const topRingsRef = useRef(null)
+  const bottomRingsRef = useRef(null)
 
   // Refs d'animation fluide du portail énergétique et du monolithe (zéro setState dans useFrame)
   const portalGroupRef = useRef(null)
@@ -342,6 +361,33 @@ export function MuseumRoom() {
       })
       conduitsRef.current.instanceMatrix.needsUpdate = true
     }
+
+    // Matrices des 5 socles et de leurs 2 anneaux lumineux (3 InstancedMesh au lieu de 15 meshes)
+    if (plinthsRef.current && topRingsRef.current && bottomRingsRef.current) {
+      EXHIBITS.forEach((ex, index) => {
+        const [exX, exY, exZ] = ex.position
+        dummy.position.set(exX, exY, exZ)
+        dummy.rotation.set(0, 0, 0)
+        dummy.scale.set(1, 1, 1)
+        dummy.updateMatrix()
+        plinthsRef.current.setMatrixAt(index, dummy.matrix)
+
+        dummy.position.set(exX, exY + 1.11, exZ)
+        dummy.rotation.set(Math.PI / 2, 0, 0)
+        dummy.scale.set(1, 1, 1)
+        dummy.updateMatrix()
+        topRingsRef.current.setMatrixAt(index, dummy.matrix)
+
+        dummy.position.set(exX, exY + 0.24, exZ)
+        dummy.rotation.set(Math.PI / 2, 0, 0)
+        dummy.scale.set(1, 1, 1)
+        dummy.updateMatrix()
+        bottomRingsRef.current.setMatrixAt(index, dummy.matrix)
+      })
+      plinthsRef.current.instanceMatrix.needsUpdate = true
+      topRingsRef.current.instanceMatrix.needsUpdate = true
+      bottomRingsRef.current.instanceMatrix.needsUpdate = true
+    }
   }, [
     pillarTransforms,
     ceilingStripPositions,
@@ -351,15 +397,31 @@ export function MuseumRoom() {
     conduitSegments,
   ])
 
-  // Illumine en vert-menthe/cyan chaque conduit au sol dès que son archive est restaurée
+  // Illumine les conduits au sol et met à jour la teinte des anneaux de socles découverts
   useEffect(() => {
-    if (!conduitsRef.current) return
-    conduitSegments.forEach((seg, index) => {
-      const restored = discoveredIds.includes(seg.exhibitId)
-      conduitsRef.current.setColorAt(index, restored ? CONDUIT_ACTIVE_COLOR : CONDUIT_IDLE_COLOR)
-    })
-    if (conduitsRef.current.instanceColor) {
-      conduitsRef.current.instanceColor.needsUpdate = true
+    if (conduitsRef.current) {
+      conduitSegments.forEach((seg, index) => {
+        const restored = discoveredIds.includes(seg.exhibitId)
+        conduitsRef.current.setColorAt(index, restored ? CONDUIT_ACTIVE_COLOR : CONDUIT_IDLE_COLOR)
+      })
+      if (conduitsRef.current.instanceColor) {
+        conduitsRef.current.instanceColor.needsUpdate = true
+      }
+    }
+
+    if (topRingsRef.current && bottomRingsRef.current) {
+      EXHIBITS.forEach((ex, index) => {
+        const discovered = discoveredIds.includes(ex.id)
+        const baseHex = discovered ? '#7ce8b8' : ex.accentColor
+        _tmpRingColor.set(baseHex).multiplyScalar(discovered ? 1.55 : 2.0)
+        topRingsRef.current.setColorAt(index, _tmpRingColor)
+        _tmpRingColor.set(baseHex).multiplyScalar(discovered ? 1.35 : 1.25)
+        bottomRingsRef.current.setColorAt(index, _tmpRingColor)
+      })
+      if (topRingsRef.current.instanceColor) topRingsRef.current.instanceColor.needsUpdate = true
+      if (bottomRingsRef.current.instanceColor) {
+        bottomRingsRef.current.instanceColor.needsUpdate = true
+      }
     }
   }, [discoveredIds, conduitSegments])
 
@@ -447,6 +509,16 @@ export function MuseumRoom() {
     [],
   )
 
+  const plinthMaterial = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: '#151b26',
+        roughness: 0.48,
+        metalness: 0.72,
+      }),
+    [],
+  )
+
   const doorColor = useMemo(() => new THREE.Color('#e6a245'), [])
   const doorRimColor = useMemo(() => new THREE.Color('#ffd48a'), [])
   const monolithColor = useMemo(() => new THREE.Color('#7ce8b8'), [])
@@ -463,6 +535,7 @@ export function MuseumRoom() {
       sanctuaryFloorMaterial.dispose()
       monolithBodyMaterial.dispose()
       conduitMaterial.dispose()
+      plinthMaterial.dispose()
       lockedLabelTexture?.dispose()
     }
   }, [
@@ -474,6 +547,7 @@ export function MuseumRoom() {
     sanctuaryFloorMaterial,
     monolithBodyMaterial,
     conduitMaterial,
+    plinthMaterial,
     lockedLabelTexture,
   ])
 
@@ -623,6 +697,25 @@ export function MuseumRoom() {
         >
           <boxGeometry args={[1, 1, 1]} />
         </instancedMesh>
+
+        {/* 5 socles sculptés + 10 anneaux lumineux en 3 InstancedMesh (-28 draw calls) */}
+        <instancedMesh
+          ref={plinthsRef}
+          args={[SHARED_PLINTH_GEO, plinthMaterial, EXHIBITS.length]}
+          castShadow
+          receiveShadow
+          name="instanced-plinths"
+        />
+        <instancedMesh
+          ref={topRingsRef}
+          args={[SHARED_TOP_RING_GEO, conduitMaterial, EXHIBITS.length]}
+          name="instanced-plinth-top-rings"
+        />
+        <instancedMesh
+          ref={bottomRingsRef}
+          args={[SHARED_BOTTOM_RING_GEO, conduitMaterial, EXHIBITS.length]}
+          name="instanced-plinth-bottom-rings"
+        />
 
         {/* Plafonds périphériques + plafond Sanctuaire en InstancedMesh (1 draw call) */}
         <instancedMesh

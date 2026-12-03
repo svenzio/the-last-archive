@@ -26,16 +26,21 @@ test.describe('THE LAST ARCHIVE — Parcours critique + Défis FST, myDiL & CGI'
     const canvas = page.locator('#museum-canvas-container canvas').first()
     await expect(canvas).toBeVisible({ timeout: 15_000 })
 
-    // 2. Écran d'accueil -> Cinématique Saut Temporel 5s (2046 -> 2026) -> Espace pour passer
+    // 2. Écran d'accueil -> Cinématique 4 Actes (35 s, letterbox 2.39:1) -> Espace pour passer
     await expect(page.locator('#intro-title')).toHaveText('THE LAST ARCHIVE')
     await page.locator('.intro-enter-btn').click()
 
+    await expect(page.locator('.cinematic-act-code')).toHaveText('ACTE I / IV')
+    await expect(page.locator('.cinematic-act-title')).toHaveText('LA FAILLE')
     const cinematicSubtitle = page.locator('.cinematic-bar__subtitle')
     await expect(cinematicSubtitle).toContainText('ANOMALIE TEMPORELLE : 2046 → 2026')
-    await page.keyboard.press('Space')
-    await expect(page.locator('.cinematic-overlay')).toHaveCount(0)
+    await page.waitForTimeout(700)
+    await page.screenshot({ path: 'tests/screenshots/cinematic-4acts.png' })
 
-    // 3. Vérification du correctif caméra : ordre YXZ, FOV 60°, clamp pitch ±1.35 rad et filtre pics > 120px
+    await page.keyboard.press('Space')
+    await expect(page.locator('.cinematic-act-code')).toHaveCount(0)
+
+    // 3. Vérification du correctif caméra + vue corps 3D Full-Body FPS en baissant les yeux
     const camCheck = await page.evaluate(() => {
       const dbg = window.__CAMERA_DEBUG__
       const initial = dbg.getState()
@@ -55,9 +60,18 @@ test.describe('THE LAST ARCHIVE — Parcours critique + Défis FST, myDiL & CGI'
     expect(camCheck.afterSpike.yaw).toBe(camCheck.afterDown.yaw)
     expect(camCheck.afterSpike.pitch).toBe(camCheck.afterDown.pitch)
 
+    // Capture en regardant vers le bas (-1.35 rad) pour valider le corps 3D complet + < 98 draw calls
+    await page.waitForTimeout(750)
+    await page.screenshot({ path: 'tests/screenshots/fullbody-fps-lookdown.png' })
+
     await page.evaluate(() => {
       window.__ARCHIVE_STORE__.getState().requestRecenter()
     })
+    await expect
+      .poll(() => page.evaluate(() => window.__CAMERA_DEBUG__.getState().pos[2]), {
+        timeout: 5_000,
+      })
+      .toBeGreaterThan(7.5)
 
     // 4. DÉFI CGI — CHRONO-BLUFF 2046 (touche C) : manche complète de 3 cartes + Roue du Destin
     await page.keyboard.press('KeyC')
@@ -86,14 +100,32 @@ test.describe('THE LAST ARCHIVE — Parcours critique + Défis FST, myDiL & CGI'
     await casinoDialog.locator('.archive-close-btn').last().click()
     await expect(casinoDialog).toHaveCount(0)
 
-    // 5. DÉFI FST NOUAKCHOTT — Guide IA Frugal 100 % Offline (touche I)
-    await page.keyboard.press('KeyI')
+    // 5. DÉFI FST NOUAKCHOTT — Guide IA Frugal + Dialogue Vocal Bidirectionnel (touche V)
+    await expect(page.getByRole('button', { name: /Parler à l'Archive/i })).toBeVisible()
+    await page.keyboard.press('KeyV')
     const guideDialog = page.locator('dialog.frugal-dialog[open]')
     await expect(guideDialog).toBeVisible()
     await expect(guideDialog.locator('.frugal-telemetry')).toContainText('OFFLINE READY')
+    await expect(guideDialog.locator('.frugal-voice-bar')).toBeVisible()
+    await expect(guideDialog.locator('.frugal-wave-canvas')).toBeVisible()
+    await expect(guideDialog.locator('.frugal-mic-btn')).toBeVisible()
+
+    // Vérifie le toggle RÉPONSE VOCALE : ON / OFF
+    const voiceToggle = guideDialog.locator('.frugal-voice-toggle')
+    await expect(voiceToggle).toContainText('RÉPONSE VOCALE : ON')
+    await expect(voiceToggle).toHaveAttribute('aria-pressed', 'true')
+    await voiceToggle.click()
+    await expect(voiceToggle).toContainText('RÉPONSE VOCALE : OFF')
+    await expect(voiceToggle).toHaveAttribute('aria-pressed', 'false')
+    await voiceToggle.click()
+    await expect(voiceToggle).toContainText('RÉPONSE VOCALE : ON')
+
     await guideDialog.locator('.frugal-input').fill('CRISPR-Cas9')
     await guideDialog.locator('.frugal-input-form button[type="submit"]').click()
     await expect(guideDialog.locator('.frugal-thread')).toContainText('[ARC-2012-001]')
+    await page.waitForTimeout(220)
+    await page.screenshot({ path: 'tests/screenshots/frugal-voice-dialogue.png' })
+
     await guideDialog.getByRole('button', { name: 'AR', exact: true }).click()
     await expect(guideDialog.locator('.archive-sheet')).toHaveAttribute('dir', 'rtl')
     await guideDialog.locator('.archive-close-btn').click()
@@ -129,9 +161,27 @@ test.describe('THE LAST ARCHIVE — Parcours critique + Défis FST, myDiL & CGI'
     await dedaleDialog.locator('.archive-sheet__footer .archive-close-btn').click()
     await expect(dedaleDialog).toHaveCount(0)
 
-    // 7. Easter Egg 404 thématisé (#/404 via Index "Salle 404") -> Retour au musée
+    // 7. Index -> Hyper-Saut Temporel ("S'y rendre") + Easter Egg 404 -> Retour au musée
     await page.keyboard.press('Tab')
     const indexDialog = page.locator('dialog.archive-index-dialog[open]')
+    await expect(indexDialog).toBeVisible()
+    await expect(indexDialog.getByRole('button', { name: /Revoir l'intro/i })).toBeVisible()
+
+    // Déclenche un Hyper-Saut Temporel vers l'Archive 2 (Vaccins à ARNm)
+    await indexDialog.locator('.index-warp-btn').nth(1).click()
+    const teleportOverlay = page.locator('.teleport-overlay')
+    await expect(teleportOverlay).toBeVisible({ timeout: 2_000 })
+    await expect(teleportOverlay).toContainText('SAUT TEMPOREL — DESTINATION :')
+    await page.waitForTimeout(380)
+    await page.screenshot({ path: 'tests/screenshots/hyper-jump-teleport.png' })
+    await expect(teleportOverlay).toHaveCount(0, { timeout: 5_000 })
+
+    // Vérifie que la caméra s'est déplacée, que le FOV est revenu à 60° et que les contrôles répondent
+    const postWarp = await page.evaluate(() => window.__CAMERA_DEBUG__.getState())
+    expect(postWarp.fov).toBeCloseTo(60, 1)
+    expect(postWarp.pos[2]).toBeLessThan(2)
+
+    await page.keyboard.press('Tab')
     await expect(indexDialog).toBeVisible()
     await indexDialog.getByRole('button', { name: /Salle 404/i }).click()
     const notFound = page.locator('.notfound-overlay')
@@ -140,6 +190,15 @@ test.describe('THE LAST ARCHIVE — Parcours critique + Défis FST, myDiL & CGI'
     await page.screenshot({ path: 'tests/screenshots/easter-egg-404.png' })
     await notFound.getByRole('button', { name: /RETOUR AU MUSÉE/i }).click()
     await expect(notFound).toHaveCount(0)
+
+    await page.evaluate(() => {
+      window.__ARCHIVE_STORE__.getState().requestRecenter()
+    })
+    await expect
+      .poll(() => page.evaluate(() => window.__CAMERA_DEBUG__.getState().pos[2]), {
+        timeout: 5_000,
+      })
+      .toBeGreaterThan(7.5)
 
     // 8. Consultation centrale [2012] CRISPR-Cas9 + complétion 5/5 + Épilogue RIP Tiago
     const memoryLabel = page.locator('.hud-memory__label')
@@ -151,8 +210,40 @@ test.describe('THE LAST ARCHIVE — Parcours critique + Défis FST, myDiL & CGI'
       await expect(archiveDialog).toBeVisible({ timeout: 600 })
     }).toPass({ timeout: 15_000 })
     await expect(archiveDialog.locator('.archive-sheet__title')).toHaveText('CRISPR-Cas9')
+
+    // Vérifie le lecteur holographique 60 FPS intégré (canvas 16:9, Play/Pause, scrub 18s, Voix-Off)
+    const holoPlayer = archiveDialog.locator('.holo-player')
+    await expect(holoPlayer).toBeVisible()
+    await expect(holoPlayer.locator('.holo-player__canvas')).toBeVisible()
+    const playBtn = holoPlayer.locator('.holo-player__btn').first()
+    await expect(playBtn).toHaveAttribute('data-playing', 'true')
+    await expect(playBtn).toContainText('PAUSE')
+    await playBtn.click()
+    await expect(playBtn).toHaveAttribute('data-playing', 'false')
+    await expect(playBtn).toContainText('LIRE')
+
+    // Scrub interactif à 9.5 s (instant coupure/réparation Cas9) + vérif chrono + voix-off gracieuse
+    await holoPlayer.locator('.holo-player__scrubber').fill('9.5')
+    await expect(holoPlayer.locator('.holo-player__timecode')).toHaveText('00:09 / 00:18')
+    await holoPlayer.locator('.holo-player__btn--voice').click()
+    await page.screenshot({ path: 'tests/screenshots/holo-player-crispr.png' })
+
+    await playBtn.click()
+    await expect(playBtn).toHaveAttribute('data-playing', 'true')
+
     await archiveDialog.locator('.archive-close-btn').click()
     await expect(memoryLabel).toHaveText('STABILITÉ MÉMORIELLE : 36 %')
+
+    // Vérification visuelle secondaire : IA Frugale & Open-Source (< 15 Ko · 0 W Cloud)
+    await page.evaluate(async () => {
+      const { EXHIBITS } = await import('/src/data/exhibitData.js')
+      window.__ARCHIVE_STORE__.getState().selectExhibit(EXHIBITS[2])
+    })
+    await expect(archiveDialog).toBeVisible()
+    await expect(archiveDialog.locator('.archive-sheet__title')).toHaveText('IA Frugale & Open-Source')
+    await page.waitForTimeout(250)
+    await page.screenshot({ path: 'tests/screenshots/holo-player-frugal-ai.png' })
+    await archiveDialog.locator('.archive-close-btn').click()
 
     await page.evaluate(async () => {
       const { EXHIBITS } = await import('/src/data/exhibitData.js')

@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef } from 'react'
 import { useArchiveStore } from '../../store/useArchiveStore'
+import { narratorEngine } from '../../ai/narratorEngine'
+import { ArchiveVideoPlayer } from './ArchiveVideoPlayer'
 
 export function ArchiveModal() {
   const dialogRef = useRef(null)
@@ -56,6 +58,7 @@ export function ArchiveModal() {
   }, [])
 
   const handleClose = () => {
+    narratorEngine.stop()
     const dialog = dialogRef.current
     if (dialog) {
       dialog.returnValue = ''
@@ -97,63 +100,69 @@ export function ArchiveModal() {
             <p className="archive-sheet__subtitle">{selectedExhibit.subtitle}</p>
           </header>
 
-          <dl className="archive-meta">
-            <div className="archive-meta__item">
-              <dt>ANNÉE CLÉ</dt>
-              <dd>{selectedExhibit.year}</dd>
+          <div className="archive-sheet__scroll">
+            <div className="archive-sheet__media">
+              <ArchiveVideoPlayer key={selectedExhibit.id} exhibit={selectedExhibit} />
             </div>
-            <div className="archive-meta__item">
-              <dt>ORIGINE</dt>
-              <dd>{selectedExhibit.origin}</dd>
-            </div>
-            <div className="archive-meta__item">
-              <dt>INTÉGRITÉ MÉMORIELLE</dt>
-              <dd className="archive-meta__accent">{selectedExhibit.integrity}</dd>
-            </div>
-            <div className="archive-meta__item">
-              <dt>CLASSIFICATION</dt>
-              <dd>{selectedExhibit.classification}</dd>
-            </div>
-          </dl>
 
-          <section className="archive-sheet__body">
-            <h2 className="archive-section-label">SYNTHÈSE HISTORIQUE</h2>
-            <p className="archive-sheet__summary">
-              {selectedExhibit.description || selectedExhibit.summary}
-            </p>
+            <dl className="archive-meta">
+              <div className="archive-meta__item">
+                <dt>ANNÉE CLÉ</dt>
+                <dd>{selectedExhibit.year}</dd>
+              </div>
+              <div className="archive-meta__item">
+                <dt>ORIGINE</dt>
+                <dd>{selectedExhibit.origin}</dd>
+              </div>
+              <div className="archive-meta__item">
+                <dt>INTÉGRITÉ MÉMORIELLE</dt>
+                <dd className="archive-meta__accent">{selectedExhibit.integrity}</dd>
+              </div>
+              <div className="archive-meta__item">
+                <dt>CLASSIFICATION</dt>
+                <dd>{selectedExhibit.classification}</dd>
+              </div>
+            </dl>
 
-            {selectedExhibit.humanImpact && (
-              <>
-                <h2 className="archive-section-label">IMPACT SUR L&apos;HUMANITÉ</h2>
-                <p className="archive-sheet__detail">{selectedExhibit.humanImpact}</p>
-              </>
-            )}
+            <section className="archive-sheet__body archive-sheet__body--nested">
+              <h2 className="archive-section-label">SYNTHÈSE HISTORIQUE</h2>
+              <p className="archive-sheet__summary">
+                {selectedExhibit.description || selectedExhibit.summary}
+              </p>
 
-            {selectedExhibit.inventorsAnecdote && (
-              <>
-                <h2 className="archive-section-label">INVENTEURS &amp; COLLECTIFS</h2>
-                <p className="archive-sheet__detail">{selectedExhibit.inventorsAnecdote}</p>
-              </>
-            )}
+              {selectedExhibit.humanImpact && (
+                <>
+                  <h2 className="archive-section-label">IMPACT SUR L&apos;HUMANITÉ</h2>
+                  <p className="archive-sheet__detail">{selectedExhibit.humanImpact}</p>
+                </>
+              )}
 
-            {selectedExhibit.quizFact && (
-              <aside className="archive-fact-box">
-                <span className="archive-fact-box__label">REPÈRE MÉMORIEL CLÉ</span>
-                <p className="archive-fact-box__text">{selectedExhibit.quizFact}</p>
-              </aside>
-            )}
+              {selectedExhibit.inventorsAnecdote && (
+                <>
+                  <h2 className="archive-section-label">INVENTEURS &amp; COLLECTIFS</h2>
+                  <p className="archive-sheet__detail">{selectedExhibit.inventorsAnecdote}</p>
+                </>
+              )}
 
-            {selectedExhibit.technicalNotes?.length > 0 && (
-              <>
-                <h2 className="archive-section-label">REPÈRES TECHNIQUES</h2>
-                <ul className="archive-notes">
-                  {selectedExhibit.technicalNotes.map((note) => (
-                    <li key={note}>{note}</li>
-                  ))}
-                </ul>
-              </>
-            )}
-          </section>
+              {selectedExhibit.quizFact && (
+                <aside className="archive-fact-box">
+                  <span className="archive-fact-box__label">REPÈRE MÉMORIEL CLÉ</span>
+                  <p className="archive-fact-box__text">{selectedExhibit.quizFact}</p>
+                </aside>
+              )}
+
+              {selectedExhibit.technicalNotes?.length > 0 && (
+                <>
+                  <h2 className="archive-section-label">REPÈRES TECHNIQUES</h2>
+                  <ul className="archive-notes">
+                    {selectedExhibit.technicalNotes.map((note) => (
+                      <li key={note}>{note}</li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </section>
+          </div>
 
           <form method="dialog" className="archive-sheet__footer">
             <span className="archive-sheet__hint">ÉCHAP POUR REPRENDRE LA VISITE</span>

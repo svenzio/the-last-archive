@@ -16,6 +16,7 @@ import { IotTwinPanel } from './components/ui/IotTwinPanel'
 import { CasinoTableModal } from './components/ui/CasinoTableModal'
 import { LasergameModal } from './components/ui/LasergameModal'
 import { NotFoundOverlay } from './components/ui/NotFoundOverlay'
+import { TeleportOverlay } from './components/ui/TeleportOverlay'
 import { EXHIBITS } from './data/exhibitData'
 
 export default function App() {
@@ -55,6 +56,7 @@ export default function App() {
       <IotTwinPanel />
       <CasinoTableModal />
       <LasergameModal />
+      <TeleportOverlay />
       <NotFoundOverlay />
     </main>
   )

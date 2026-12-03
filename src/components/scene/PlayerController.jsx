@@ -3,28 +3,70 @@ import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import { CapsuleCollider, RigidBody } from '@react-three/rapier'
 import { useArchiveStore } from '../../store/useArchiveStore'
+import { CINEMATIC_TOTAL_DURATION } from '../../data/cinematicActs'
+import { PlayerBody } from './PlayerBody'
 
 const MOVE_SPEED = 4.6
 const EYE_OFFSET_Y = 0.75
-const INTERACT_DISTANCE = 10
-const CINEMATIC_DURATION = 5.0
-const CINEMATIC_START_FOV = 78
 const DEFAULT_FOV = 60
+const TELEPORT_PEAK_FOV = 92
+const TELEPORT_PEAK_SEC = 0.55
+const TELEPORT_DURATION_SEC = 1.15
+const PORTAL_COOLDOWN_MS = 3000
 const MOUSE_SENSITIVITY = 0.0022
 const MAX_PITCH = 1.35 // ~±77° : empêche tout retournement / gimbal lock
 const MAX_POINTER_DELTA = 120 // Ignore les pics aberrants du Pointer Lock Chromium
+const INTERACT_DISTANCE = 10
 
-// Courbes 3D pré-allouées pour la cinématique d'introduction (zéro allocation par frame)
-const CINEMATIC_POS_CURVE = new THREE.CatmullRomCurve3([
-  new THREE.Vector3(0, 5.25, -3.6),
-  new THREE.Vector3(4.6, 4.2, 1.8),
-  new THREE.Vector3(2.0, 2.55, 6.0),
-  new THREE.Vector3(0, 1.65, 8.2),
+// Trajectoire courbe 4 actes (35 s) pré-allouée hors boucle (zéro allocation par frame)
+// Acte I (0-8s) : sous la verrière étoilée
+const ACT1_POS = new THREE.CatmullRomCurve3([
+  new THREE.Vector3(0, 5.25, -4.4),
+  new THREE.Vector3(4.6, 4.75, -1.6),
+  new THREE.Vector3(5.6, 4.1, 2.2),
+])
+const ACT1_LOOK = new THREE.CatmullRomCurve3([
+  new THREE.Vector3(0, 1.4, 0.5),
+  new THREE.Vector3(0, 1.6, 0),
 ])
 
-const CINEMATIC_LOOK_CURVE = new THREE.CatmullRomCurve3([
-  new THREE.Vector3(0, 1.3, 0.35),
-  new THREE.Vector3(0, 1.5, 0.1),
+// Acte II (8-18s) : travelling rasant au-dessus des 5 socles 2006-2046
+const ACT2_POS = new THREE.CatmullRomCurve3([
+  new THREE.Vector3(5.6, 4.1, 2.2),
+  new THREE.Vector3(3.6, 2.45, -3.4),
+  new THREE.Vector3(-3.6, 2.45, -3.4),
+  new THREE.Vector3(-4.2, 2.45, 3.0),
+])
+const ACT2_LOOK = new THREE.CatmullRomCurve3([
+  new THREE.Vector3(0, 1.85, 0),
+  new THREE.Vector3(-3.0, 1.75, -3.0),
+  new THREE.Vector3(0, 1.75, -1.5),
+])
+
+// Acte III (18-27s) : zoom lent vers le Portail Nord et les conduits au sol
+const ACT3_POS = new THREE.CatmullRomCurve3([
+  new THREE.Vector3(-4.2, 2.45, 3.0),
+  new THREE.Vector3(-1.3, 2.05, -2.5),
+  new THREE.Vector3(0, 1.9, -5.6),
+  new THREE.Vector3(0, 2.15, -2.6),
+])
+const ACT3_LOOK = new THREE.CatmullRomCurve3([
+  new THREE.Vector3(0, 1.6, -6.0),
+  new THREE.Vector3(0, 1.95, -10.2),
+  new THREE.Vector3(0, 1.85, -10.2),
+])
+
+// Acte IV (27-35s) : orbite autour du corps 3D de l'Archiviste puis plongée dans ses yeux (1,65 m)
+const ACT4_POS = new THREE.CatmullRomCurve3([
+  new THREE.Vector3(0, 2.15, -2.6),
+  new THREE.Vector3(2.3, 1.85, 6.1),
+  new THREE.Vector3(1.5, 1.72, 9.1),
+  new THREE.Vector3(0, 1.65, 8.2),
+])
+const ACT4_LOOK = new THREE.CatmullRomCurve3([
+  new THREE.Vector3(0, 1.35, 8.2),
+  new THREE.Vector3(0, 1.5, 8.2),
+  new THREE.Vector3(0, 1.62, 3.5),
   new THREE.Vector3(0, 1.65, 0),
 ])
 
@@ -36,9 +78,10 @@ const _raycaster = new THREE.Raycaster()
 const _centerNdc = new THREE.Vector2(0, 0)
 const _cinPos = new THREE.Vector3()
 const _cinLook = new THREE.Vector3()
+const _smoothedLook = new THREE.Vector3(0, 1.4, 0.5)
 
-function easeInOutCubic(t) {
-  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
+function easeInOut(t) {
+  return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2
 }
 
 export function PlayerController() {
@@ -46,6 +89,23 @@ export function PlayerController() {
   const yawRef = useRef(0)
   const pitchRef = useRef(0)
   const cinematicTimeRef = useRef(0)
+  const bobPhaseRef = useRef(0)
+  const bobAmountRef = useRef(0)
+  const appliedTeleportIdRef = useRef(null)
+  const pendingTeleportRef = useRef(null)
+  const portalCooldownUntilRef = useRef(0)
+  const wasInSanctuaryRef = useRef(false)
+
+  // Ref partagée avec PlayerBody (60 FPS, zéro setState)
+  const playerMotionRef = useRef({
+    x: 0,
+    floorY: 0,
+    z: 8.2,
+    yaw: 0,
+    speed: 0,
+    cinematicSec: 0,
+  })
+
   const keysRef = useRef({
     forward: false,
     backward: false,
@@ -64,8 +124,8 @@ export function PlayerController() {
   const isCasinoOpen = useArchiveStore((state) => state.isCasinoOpen)
   const isLasergameOpen = useArchiveStore((state) => state.isLasergameOpen)
   const is404Open = useArchiveStore((state) => state.is404Open)
+  const teleportState = useArchiveStore((state) => state.teleportState)
   const recenterNonce = useArchiveStore((state) => state.recenterNonce)
-  const focusTarget = useArchiveStore((state) => state.focusTarget)
 
   // Force l'ordre de rotation Euler YXZ pour une caméra FPS sans gimbal lock
   useEffect(() => {
@@ -78,10 +138,11 @@ export function PlayerController() {
     if (!hasEntered) {
       const { camera } = getThree()
       camera.rotation.order = 'YXZ'
-      camera.fov = CINEMATIC_START_FOV
+      camera.fov = 78
       camera.updateProjectionMatrix()
-      CINEMATIC_POS_CURVE.getPoint(0, _cinPos)
-      CINEMATIC_LOOK_CURVE.getPoint(0, _cinLook)
+      ACT1_POS.getPoint(0, _cinPos)
+      ACT1_LOOK.getPoint(0, _cinLook)
+      _smoothedLook.copy(_cinLook)
       camera.position.copy(_cinPos)
       camera.lookAt(_cinLook)
     }
@@ -92,8 +153,18 @@ export function PlayerController() {
     const { camera } = getThree()
     if (isCinematicPlaying) {
       cinematicTimeRef.current = 0
-      camera.fov = CINEMATIC_START_FOV
+      ACT1_POS.getPoint(0, _cinPos)
+      ACT1_LOOK.getPoint(0, _cinLook)
+      _smoothedLook.copy(_cinLook)
+      camera.position.copy(_cinPos)
+      camera.lookAt(_cinLook)
+      camera.fov = 78
       camera.updateProjectionMatrix()
+      playerMotionRef.current.x = 0
+      playerMotionRef.current.z = 8.2
+      playerMotionRef.current.yaw = 0
+      playerMotionRef.current.speed = 0
+      playerMotionRef.current.cinematicSec = 0
     } else if (hasEntered) {
       yawRef.current = 0
       pitchRef.current = 0
@@ -112,20 +183,25 @@ export function PlayerController() {
     }
   }, [isCinematicPlaying, hasEntered, getThree])
 
-  // Libère le pointeur dès qu'une modale s'ouvre
+  // Libère le pointeur et réinitialise les touches de déplacement dès qu'une modale s'ouvre
   useEffect(() => {
     if (
-      (selectedExhibit ||
-        isIndexOpen ||
-        isEpilogueOpen ||
-        isGuideOpen ||
-        isIotOpen ||
-        isCasinoOpen ||
-        isLasergameOpen ||
-        is404Open) &&
-      document.pointerLockElement
+      selectedExhibit ||
+      isIndexOpen ||
+      isEpilogueOpen ||
+      isGuideOpen ||
+      isIotOpen ||
+      isCasinoOpen ||
+      isLasergameOpen ||
+      is404Open
     ) {
-      document.exitPointerLock()
+      keysRef.current.forward = false
+      keysRef.current.backward = false
+      keysRef.current.left = false
+      keysRef.current.right = false
+      if (document.pointerLockElement) {
+        document.exitPointerLock()
+      }
     }
   }, [
     selectedExhibit,
@@ -138,31 +214,45 @@ export function PlayerController() {
     is404Open,
   ])
 
-  // Guidage direct vers une archive tirée par la Roue du Destin
+  // Gère le démarrage (reset touches) et la fin d'un Hyper-Saut (fallback position + FOV 60°)
   useEffect(() => {
-    if (!focusTarget?.exhibit) return
-    const [ex, , ez] = focusTarget.exhibit.position
-    // Se place à ~3.4 m devant le socle (côté centre de la salle) et oriente le regard vers l'œuvre
-    let px = 0
-    let pz = 3.6
-    if (Math.abs(ex) > 0.5 || Math.abs(ez) > 0.5) {
-      const len = Math.hypot(ex, ez) || 1
-      px = ex - (ex / len) * 3.4
-      pz = ez - (ez / len) * 3.4
+    if (teleportState) {
+      pendingTeleportRef.current = teleportState
+      keysRef.current.forward = false
+      keysRef.current.backward = false
+      keysRef.current.left = false
+      keysRef.current.right = false
+      return
     }
-    const targetYaw = Math.atan2(-(ex - px), -(ez - pz))
-    const { camera } = getThree()
-    const body = bodyRef.current
-    if (body) {
-      body.setTranslation({ x: px, y: 1.15, z: pz }, true)
-      body.setLinvel({ x: 0, y: 0, z: 0 }, true)
+
+    const pending = pendingTeleportRef.current
+    if (pending && appliedTeleportIdRef.current !== pending.id) {
+      appliedTeleportIdRef.current = pending.id
+      const body = bodyRef.current
+      const [tx, ty, tz] = pending.targetPos
+      if (body) {
+        body.setTranslation({ x: tx, y: ty, z: tz }, true)
+        body.setLinvel({ x: 0, y: 0, z: 0 }, true)
+      }
+      yawRef.current = pending.targetYaw
+      pitchRef.current = 0
+      wasInSanctuaryRef.current = tz < -10.0
+      const { camera } = getThree()
+      camera.rotation.order = 'YXZ'
+      camera.rotation.set(0, pending.targetYaw, 0)
+      camera.position.set(tx, ty + EYE_OFFSET_Y, tz)
+      camera.updateMatrixWorld()
     }
-    yawRef.current = targetYaw
-    pitchRef.current = 0
-    camera.rotation.order = 'YXZ'
-    camera.rotation.set(0, targetYaw, 0)
-    camera.position.set(px, 1.65, pz)
-  }, [focusTarget, getThree])
+    pendingTeleportRef.current = null
+
+    if (hasEntered && !isCinematicPlaying) {
+      const { camera } = getThree()
+      if (Math.abs(camera.fov - DEFAULT_FOV) > 0.01) {
+        camera.fov = DEFAULT_FOV
+        camera.updateProjectionMatrix()
+      }
+    }
+  }, [teleportState, hasEntered, isCinematicPlaying, getThree])
 
   // Recentrage rapide demandé depuis l'index jury ou "Recommencer la visite"
   useEffect(() => {
@@ -175,19 +265,22 @@ export function PlayerController() {
     }
     yawRef.current = 0
     pitchRef.current = 0
-    camera.rotation.order = 'YXZ'
-    camera.rotation.set(0, 0, 0)
-    camera.fov = DEFAULT_FOV
-    camera.updateProjectionMatrix()
-    camera.position.set(0, 1.65, 8.2)
+    wasInSanctuaryRef.current = false
+    if (!useArchiveStore.getState().isCinematicPlaying) {
+      camera.rotation.order = 'YXZ'
+      camera.rotation.set(0, 0, 0)
+      camera.fov = DEFAULT_FOV
+      camera.updateProjectionMatrix()
+      camera.position.set(0, 1.65, 8.2)
+      camera.updateMatrixWorld()
+    }
   }, [recenterNonce, getThree])
 
-  // Gestion Pointer Lock manuelle robuste (yawRef/pitchRef clampés + filtre de pics > 120px)
+  // Gestion Pointer Lock manuelle robuste (yawRef/pitchRef clampés + filtre pics > 120px)
   useEffect(() => {
     const container = document.getElementById('museum-canvas-container')
 
     const applyLookDelta = (movementX, movementY) => {
-      // Filtre les pics aberrants de Chromium lors du verrouillage Pointer Lock
       if (Math.abs(movementX) > MAX_POINTER_DELTA || Math.abs(movementY) > MAX_POINTER_DELTA) {
         return
       }
@@ -202,6 +295,7 @@ export function PlayerController() {
     const isOverlayBlocking = (state) =>
       !state.hasEntered ||
       state.isCinematicPlaying ||
+      Boolean(state.teleportState) ||
       state.selectedExhibit ||
       state.isIndexOpen ||
       state.isEpilogueOpen ||
@@ -237,7 +331,6 @@ export function PlayerController() {
       }
     }
 
-    // Hook de diagnostic uniquement en développement pour valider le clamp pitch & filtre pics en E2E
     if (import.meta.env.DEV && typeof window !== 'undefined') {
       window.__CAMERA_DEBUG__ = {
         getState: () => {
@@ -247,6 +340,7 @@ export function PlayerController() {
             pitch: pitchRef.current,
             order: camera.rotation.order,
             fov: camera.fov,
+            pos: [camera.position.x, camera.position.y, camera.position.z],
           }
         },
         applyLookDelta,
@@ -293,18 +387,21 @@ export function PlayerController() {
       if (
         !state.hasEntered ||
         state.isCinematicPlaying ||
+        Boolean(state.teleportState) ||
         state.selectedExhibit ||
         state.isIndexOpen ||
         state.isEpilogueOpen ||
         state.isGuideOpen ||
         state.isIotOpen ||
         state.isCasinoOpen ||
+        state.isLasergameOpen ||
         state.is404Open
       ) {
         return
       }
 
       const { camera, scene } = getThree()
+      camera.updateMatrixWorld()
       _raycaster.setFromCamera(_centerNdc, camera)
       _raycaster.far = INTERACT_DISTANCE
       const hits = _raycaster.intersectObjects(scene.children, true)
@@ -324,7 +421,7 @@ export function PlayerController() {
     const onKeyDown = (event) => {
       const state = useArchiveStore.getState()
 
-      // Espace permet de passer instantanément la cinématique d'introduction
+      // Espace passe instantanément la cinématique 4 actes
       if (state.isCinematicPlaying) {
         if (event.code === 'Space' || event.key === ' ') {
           event.preventDefault()
@@ -335,12 +432,14 @@ export function PlayerController() {
 
       if (
         !state.hasEntered ||
+        Boolean(state.teleportState) ||
         state.selectedExhibit ||
         state.isIndexOpen ||
         state.isEpilogueOpen ||
         state.isGuideOpen ||
         state.isIotOpen ||
         state.isCasinoOpen ||
+        state.isLasergameOpen ||
         state.is404Open
       ) {
         return
@@ -403,6 +502,7 @@ export function PlayerController() {
       isCasinoOpen: casinoOpen,
       isLasergameOpen: lasergameOpen,
       is404Open: error404Open,
+      teleportState: activeTeleport,
       isComplete: complete,
       isPointerLocked,
       hoveredExhibit,
@@ -411,7 +511,7 @@ export function PlayerController() {
 
     const dt = Math.min(delta, 0.05)
 
-    // Phase 1 : Écran d'intro (caméra stationnaire sous la verrière étoilée)
+    // Phase 1 : Écran d'intro
     if (!entered) {
       if (body) {
         const vel = body.linvel()
@@ -420,31 +520,56 @@ export function PlayerController() {
       return
     }
 
-    // Phase 2 : Cinématique Saut Temporel 2046 -> 2026 (5 s, FOV 78° -> 60°, zéro setState par frame)
+    // Phase 2 : Cinématique multi-actes 35 s (4 actes, FOV 78° -> 52° -> 60°, zéro setState par frame)
     if (cinematic) {
       if (body) {
         const vel = body.linvel()
         body.setLinvel({ x: 0, y: vel.y, z: 0 }, true)
       }
 
-      cinematicTimeRef.current = Math.min(cinematicTimeRef.current + dt, CINEMATIC_DURATION)
-      const rawT = cinematicTimeRef.current / CINEMATIC_DURATION
-      const easedT = easeInOutCubic(rawT)
+      cinematicTimeRef.current = Math.min(cinematicTimeRef.current + dt, CINEMATIC_TOTAL_DURATION)
+      const sec = cinematicTimeRef.current
+      playerMotionRef.current.cinematicSec = sec
+      playerMotionRef.current.x = 0
+      playerMotionRef.current.z = 8.2
+      playerMotionRef.current.floorY = 0
+      playerMotionRef.current.yaw = 0
+      playerMotionRef.current.speed = 0
 
-      CINEMATIC_POS_CURVE.getPoint(easedT, _cinPos)
-      CINEMATIC_LOOK_CURVE.getPoint(easedT, _cinLook)
+      let targetFov = DEFAULT_FOV
+      if (sec < 8) {
+        const u = easeInOut(sec / 8)
+        ACT1_POS.getPoint(u, _cinPos)
+        ACT1_LOOK.getPoint(u, _cinLook)
+        targetFov = THREE.MathUtils.lerp(78, 68, u)
+      } else if (sec < 18) {
+        const u = easeInOut((sec - 8) / 10)
+        ACT2_POS.getPoint(u, _cinPos)
+        ACT2_LOOK.getPoint(u, _cinLook)
+        targetFov = THREE.MathUtils.lerp(68, 56, u)
+      } else if (sec < 27) {
+        const u = easeInOut((sec - 18) / 9)
+        ACT3_POS.getPoint(u, _cinPos)
+        ACT3_LOOK.getPoint(u, _cinLook)
+        targetFov = THREE.MathUtils.lerp(56, 52, u)
+      } else {
+        const u = easeInOut((sec - 27) / 8)
+        ACT4_POS.getPoint(u, _cinPos)
+        ACT4_LOOK.getPoint(u, _cinLook)
+        targetFov = THREE.MathUtils.lerp(52, DEFAULT_FOV, u)
+      }
 
-      camera.position.lerp(_cinPos, 1 - Math.exp(-10 * dt))
-      camera.lookAt(_cinLook)
+      const smoothAlpha = 1 - Math.exp(-5.5 * dt)
+      camera.position.lerp(_cinPos, smoothAlpha)
+      _smoothedLook.lerp(_cinLook, smoothAlpha)
+      camera.lookAt(_smoothedLook)
 
-      // Transition douce du FOV de 78° à 60°
-      const targetFov = THREE.MathUtils.lerp(CINEMATIC_START_FOV, DEFAULT_FOV, easedT)
-      if (Math.abs(camera.fov - targetFov) > 0.01) {
-        camera.fov = targetFov
+      if (Math.abs(camera.fov - targetFov) > 0.02) {
+        camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, smoothAlpha)
         camera.updateProjectionMatrix()
       }
 
-      if (rawT >= 1) {
+      if (sec >= CINEMATIC_TOTAL_DURATION) {
         state.finishCinematic()
       }
       return
@@ -452,31 +577,81 @@ export function PlayerController() {
 
     if (!body) return
 
-    // Phase 3 : Exploration libre FPS avec rotation explicite YXZ (yawRef / pitchRef clampés)
+    // Phase 2b : Hyper-Saut Temporel (FOV 60° -> 92° -> 60°, téléportation exacte au pic 0,55 s)
+    if (activeTeleport) {
+      const vel = body.linvel()
+      body.setLinvel({ x: 0, y: vel.y, z: 0 }, true)
+      bobAmountRef.current = 0
+
+      const elapsed = Math.max(0, (performance.now() - activeTeleport.startedAt) / 1000)
+
+      // Courbe FOV dynamique fluide (60° -> 92° au pic -> retour 60°)
+      let targetFov = DEFAULT_FOV
+      if (elapsed <= TELEPORT_PEAK_SEC) {
+        const u = Math.min(1, elapsed / TELEPORT_PEAK_SEC)
+        targetFov = THREE.MathUtils.lerp(DEFAULT_FOV, TELEPORT_PEAK_FOV, u * u)
+      } else {
+        const u = Math.min(
+          1,
+          (elapsed - TELEPORT_PEAK_SEC) / (TELEPORT_DURATION_SEC - TELEPORT_PEAK_SEC),
+        )
+        targetFov = THREE.MathUtils.lerp(TELEPORT_PEAK_FOV, DEFAULT_FOV, 1 - Math.pow(1 - u, 2))
+      }
+      if (Math.abs(camera.fov - targetFov) > 0.02) {
+        camera.fov = targetFov
+        camera.updateProjectionMatrix()
+      }
+
+      // Téléportation physique du joueur et de PlayerBody au pic lumineux (0,55 s)
+      if (elapsed >= TELEPORT_PEAK_SEC && appliedTeleportIdRef.current !== activeTeleport.id) {
+        appliedTeleportIdRef.current = activeTeleport.id
+        const [tx, ty, tz] = activeTeleport.targetPos
+        body.setTranslation({ x: tx, y: ty, z: tz }, true)
+        body.setLinvel({ x: 0, y: 0, z: 0 }, true)
+        yawRef.current = activeTeleport.targetYaw
+        pitchRef.current = 0
+        wasInSanctuaryRef.current = tz < -10.0
+      }
+
+      const tr = body.translation()
+      camera.rotation.order = 'YXZ'
+      camera.rotation.y = yawRef.current
+      camera.rotation.x = pitchRef.current
+      camera.rotation.z = 0
+      camera.position.set(tr.x, tr.y + EYE_OFFSET_Y, tr.z)
+
+      playerMotionRef.current.x = tr.x
+      playerMotionRef.current.z = tr.z
+      playerMotionRef.current.floorY = Math.max(0, tr.y - 0.9)
+      playerMotionRef.current.yaw = yawRef.current
+      playerMotionRef.current.speed = 0
+      return
+    }
+
+    // Phase 3 : Exploration libre Full-Body FPS (YXZ clampé + head-bobbing subtil)
     camera.rotation.order = 'YXZ'
     camera.rotation.y = yawRef.current
     camera.rotation.x = pitchRef.current
     camera.rotation.z = 0
 
     const translation = body.translation()
-    camera.position.set(translation.x, translation.y + EYE_OFFSET_Y, translation.z)
+    const isBlocked =
+      modalOpen || indexOpen || epilogueOpen || guideOpen || iotOpen || casinoOpen || lasergameOpen || error404Open
 
-    if (
-      modalOpen ||
-      indexOpen ||
-      epilogueOpen ||
-      guideOpen ||
-      iotOpen ||
-      casinoOpen ||
-      lasergameOpen ||
-      error404Open
-    ) {
+    if (isBlocked) {
       const vel = body.linvel()
       body.setLinvel({ x: 0, y: vel.y, z: 0 }, true)
+      bobAmountRef.current = THREE.MathUtils.damp(bobAmountRef.current, 0, 8, dt)
+      camera.position.set(translation.x, translation.y + EYE_OFFSET_Y, translation.z)
+      playerMotionRef.current.x = translation.x
+      playerMotionRef.current.z = translation.z
+      playerMotionRef.current.floorY = Math.max(0, translation.y - 0.9)
+      playerMotionRef.current.yaw = yawRef.current
+      playerMotionRef.current.speed = 0
       return
     }
 
-    // Calcule le déplacement horizontal aligné uniquement sur yawRef (jamais affecté par pitch)
+    // Calcule le déplacement horizontal aligné sur yawRef
     _forward.set(-Math.sin(yawRef.current), 0, -Math.cos(yawRef.current))
     _right.set(Math.cos(yawRef.current), 0, -Math.sin(yawRef.current))
 
@@ -486,14 +661,57 @@ export function PlayerController() {
     if (keysRef.current.right) _moveDir.add(_right)
     if (keysRef.current.left) _moveDir.sub(_right)
 
+    let horizSpeed = 0
     if (_moveDir.lengthSq() > 0) {
       _moveDir.normalize().multiplyScalar(MOVE_SPEED)
+      horizSpeed = MOVE_SPEED
+      bobPhaseRef.current += dt * 9.5
+      bobAmountRef.current = THREE.MathUtils.damp(bobAmountRef.current, 1, 7, dt)
+    } else {
+      bobAmountRef.current = THREE.MathUtils.damp(bobAmountRef.current, 0, 8, dt)
     }
 
     const currentVel = body.linvel()
     body.setLinvel({ x: _moveDir.x, y: currentVel.y, z: _moveDir.z }, true)
 
-    // Détection légère de visée centrale en mode PointerLock (œuvres + monolithe final)
+    const headBobY = Math.sin(bobPhaseRef.current) * 0.028 * bobAmountRef.current
+    camera.position.set(translation.x, translation.y + EYE_OFFSET_Y + headBobY, translation.z)
+
+    // Alimente PlayerBody sans aucun setState
+    playerMotionRef.current.x = translation.x
+    playerMotionRef.current.z = translation.z
+    playerMotionRef.current.floorY = Math.max(0, translation.y - 0.9)
+    playerMotionRef.current.yaw = yawRef.current
+    playerMotionRef.current.speed = horizSpeed
+
+    // Déclencheur bidirectionnel du Portail Nord (5/5) vers/depuis le Sanctuaire (cooldown 3 s)
+    if (complete && Math.abs(translation.x) < 1.75) {
+      const nowMs = performance.now()
+      if (nowMs >= portalCooldownUntilRef.current) {
+        if (!wasInSanctuaryRef.current && translation.z < -9.55) {
+          portalCooldownUntilRef.current = nowMs + PORTAL_COOLDOWN_MS
+          wasInSanctuaryRef.current = true
+          state.startTeleport({
+            destinationLabel: 'SANCTUAIRE DE SYNTHÈSE 2046',
+            targetPos: [0, 1.15, -11.3],
+            targetYaw: 0,
+          })
+          return
+        }
+        if (wasInSanctuaryRef.current && translation.z > -10.35) {
+          portalCooldownUntilRef.current = nowMs + PORTAL_COOLDOWN_MS
+          wasInSanctuaryRef.current = false
+          state.startTeleport({
+            destinationLabel: 'GALERIE PRINCIPALE · 2006–2046',
+            targetPos: [0, 1.15, -7.8],
+            targetYaw: Math.PI,
+          })
+          return
+        }
+      }
+    }
+
+    // Détection légère de visée centrale en mode PointerLock
     if (isPointerLocked) {
       _raycaster.setFromCamera(_centerNdc, camera)
       _raycaster.far = INTERACT_DISTANCE
@@ -512,17 +730,21 @@ export function PlayerController() {
   })
 
   return (
-    <RigidBody
-      ref={bodyRef}
-      type="dynamic"
-      colliders={false}
-      mass={1}
-      position={[0, 1.15, 8.2]}
-      enabledRotations={[false, false, false]}
-      linearDamping={4}
-      name="player-capsule"
-    >
-      <CapsuleCollider args={[0.55, 0.35]} />
-    </RigidBody>
+    <>
+      <RigidBody
+        ref={bodyRef}
+        type="dynamic"
+        colliders={false}
+        mass={1}
+        position={[0, 1.15, 8.2]}
+        enabledRotations={[false, false, false]}
+        linearDamping={4}
+        name="player-capsule"
+      >
+        <CapsuleCollider args={[0.55, 0.35]} />
+      </RigidBody>
+
+      <PlayerBody motionRef={playerMotionRef} />
+    </>
   )
 }

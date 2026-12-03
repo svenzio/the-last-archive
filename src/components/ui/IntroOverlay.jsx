@@ -1,40 +1,78 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useArchiveStore } from '../../store/useArchiveStore'
+import {
+  CINEMATIC_ACTS,
+  CINEMATIC_TOTAL_DURATION,
+  getActForElapsed,
+} from '../../data/cinematicActs'
+import { narratorEngine } from '../../ai/narratorEngine'
+import { soundEngine } from '../../audio/soundEngine'
 
 export function IntroOverlay() {
   const hasEntered = useArchiveStore((state) => state.hasEntered)
   const isCinematicPlaying = useArchiveStore((state) => state.isCinematicPlaying)
+  const cinematicStartedAt = useArchiveStore((state) => state.cinematicStartedAt)
+  const cinematicFadeOut = useArchiveStore((state) => state.cinematicFadeOut)
   const enterArchive = useArchiveStore((state) => state.enterArchive)
   const finishCinematic = useArchiveStore((state) => state.finishCinematic)
 
-  const [cinematicPhase, setCinematicPhase] = useState(0)
+  const [actIndex, setActIndex] = useState(0)
+  const [progressPct, setProgressPct] = useState(0)
+  const lastSpokenActRef = useRef(-1)
 
-  // Séquençage chronologique discret des 2 sous-titres pendant la cinématique de 5 secondes
+  // Synchronisation de l'acte courant, de la voix-off FR et de la barre de progression (5 Hz, hors useFrame)
   useEffect(() => {
     if (!isCinematicPlaying) {
+      lastSpokenActRef.current = -1
       return undefined
     }
-    const resetTimer = setTimeout(() => setCinematicPhase(0), 0)
-    const phaseTimer = setTimeout(() => setCinematicPhase(1), 2100)
-    return () => {
-      clearTimeout(resetTimer)
-      clearTimeout(phaseTimer)
+
+    const syncTimeline = () => {
+      const elapsed = Math.max(0, (performance.now() - cinematicStartedAt) / 1000)
+      const pct = Math.min(100, (elapsed / CINEMATIC_TOTAL_DURATION) * 100)
+      const act = getActForElapsed(elapsed)
+
+      setActIndex(act.index)
+      setProgressPct(pct)
+
+      if (lastSpokenActRef.current !== act.index) {
+        if (lastSpokenActRef.current !== -1) {
+          soundEngine.playActTransition()
+        }
+        lastSpokenActRef.current = act.index
+        narratorEngine.speak(act.voiceover)
+      }
     }
-  }, [isCinematicPlaying])
+
+    syncTimeline()
+    const interval = setInterval(syncTimeline, 200)
+    return () => {
+      clearInterval(interval)
+      narratorEngine.stop()
+    }
+  }, [isCinematicPlaying, cinematicStartedAt])
+
+  // Ouverture en fondu des bandes noires 2.39:1 à la fin de la cinématique
+  if (hasEntered && !isCinematicPlaying && cinematicFadeOut) {
+    return (
+      <div className="cinematic-letterbox cinematic-letterbox--closing" aria-hidden="true">
+        <div className="cinematic-letterbox__bar cinematic-letterbox__bar--top" />
+        <div className="cinematic-letterbox__bar cinematic-letterbox__bar--bottom" />
+      </div>
+    )
+  }
 
   if (hasEntered && isCinematicPlaying) {
+    const currentAct = CINEMATIC_ACTS[actIndex] || CINEMATIC_ACTS[0]
     return (
-      <div className="cinematic-overlay" role="status" aria-live="polite">
-        <div className="cinematic-bar">
-          <div className="cinematic-bar__text">
-            <span className="cinematic-bar__tag">
-              {cinematicPhase === 0 ? 'SAUT TEMPOREL · 2046 → 2026' : 'ALERTE MÉMORIELLE · 20 %'}
+      <div className="cinematic-letterbox" role="status" aria-live="polite">
+        <div className="cinematic-letterbox__bar cinematic-letterbox__bar--top">
+          <div className="cinematic-top-meta">
+            <span className="cinematic-act-code">{currentAct.code}</span>
+            <span className="cinematic-act-sep" aria-hidden="true">
+              //
             </span>
-            <p className="cinematic-bar__subtitle">
-              {cinematicPhase === 0
-                ? 'ANOMALIE TEMPORELLE : 2046 → 2026'
-                : "VOS SOUVENIRS DU FUTUR S'EFFACENT. RESTAUREZ LES 5 INNOVATIONS CLÉS."}
-            </p>
+            <span className="cinematic-act-title">{currentAct.title}</span>
           </div>
           <button
             type="button"
@@ -42,8 +80,20 @@ export function IntroOverlay() {
             onClick={finishCinematic}
             aria-label="Passer la cinématique (touche Espace)"
           >
-            [ESPACE] PASSER
+            PASSER [ESPACE]
           </button>
+        </div>
+
+        <div className="cinematic-letterbox__bar cinematic-letterbox__bar--bottom">
+          <div className="cinematic-sub-wrap">
+            <p className="cinematic-bar__subtitle">{currentAct.subtitle}</p>
+            <div className="cinematic-progress-track" aria-hidden="true">
+              <div
+                className="cinematic-progress-fill"
+                style={{ width: `${progressPct.toFixed(1)}%` }}
+              />
+            </div>
+          </div>
         </div>
       </div>
     )
@@ -82,8 +132,8 @@ export function IntroOverlay() {
             <dd>Restaurer et consulter une archive</dd>
           </div>
           <div className="intro-controls__row">
-            <dt>TAB / M</dt>
-            <dd>Index rapide des archives · Son ON/OFF</dd>
+            <dt>I · T · C · L</dt>
+            <dd>Guide IA · Capteur IoT · Chrono-Bluff · Dédale</dd>
           </div>
         </dl>
 
@@ -96,7 +146,7 @@ export function IntroOverlay() {
           >
             ENTRER DANS L&apos;ARCHIVE
           </button>
-          <span className="intro-audio-note">AMBIANCE SONORE PROCÉDURALE · WEB AUDIO</span>
+          <span className="intro-audio-note">CINÉMATIQUE 4 ACTES · VOIX-OFF &amp; WEB AUDIO</span>
         </div>
       </div>
     </section>
