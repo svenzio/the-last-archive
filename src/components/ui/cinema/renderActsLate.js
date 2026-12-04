@@ -161,9 +161,14 @@ function drawSculptedBioTower(ctx, tw, bx, by, bw, bh, horizonY, layer, freezeTi
   }
 }
 
-function drawGoldenAge2046Scene(ctx, w, h, lt, freezeTint = 0) {
+function drawGoldenAge2046Scene(ctx, w, h, lt, freezeTint = 0, absT = 27 + lt) {
   const horizonY = h * 0.68
-  const pan = lt * 14
+  const localT = clamp(lt / 11.0, 0, 1)
+  // Panoramique latéral cinématique sur 3 plans différentiels (0.22 / 0.55 / 1.0)
+  const pan = (localT - 0.5) * 48
+  const panBg = pan * 0.22
+  const panMid = pan * 0.55
+  const panFg = pan * 1.0
   const breathY = Math.sin(lt * 0.45) * 4
 
   // 1. ARRIÈRE-PLAN ATMOSPHÉRIQUE : Ciel solaire azur-or + cirrus + anneaux orbitaux + montagnes lointaines
@@ -200,7 +205,7 @@ function drawGoldenAge2046Scene(ctx, w, h, lt, freezeTint = 0) {
   }
   ctx.restore()
 
-  const sunX = w * 0.58 - pan * 0.12
+  const sunX = w * 0.58 - panBg
   const sunY = horizonY - h * 0.23 + breathY * 0.4
 
   // Anneaux orbitaux monumentaux dans la haute atmosphère (collecteurs d'énergie solaire)
@@ -255,17 +260,17 @@ function drawGoldenAge2046Scene(ctx, w, h, lt, freezeTint = 0) {
   }
   ctx.restore()
 
-  // Crêtes montagneuses lointaines baignées de brume dorée (ancrage géographique réel)
+  // Crêtes montagneuses lointaines baignées de brume dorée (parallaxe arrière-plan pan * 0.22)
   ctx.fillStyle = freezeTint > 0.1 ? 'rgba(92, 34, 44, 0.38)' : 'rgba(130, 166, 192, 0.34)'
   ctx.beginPath()
-  ctx.moveTo(0, horizonY)
-  ctx.lineTo(w * 0.14, horizonY - h * 0.11)
-  ctx.lineTo(w * 0.32, horizonY - h * 0.05)
-  ctx.lineTo(w * 0.52, horizonY - h * 0.13)
-  ctx.lineTo(w * 0.74, horizonY - h * 0.06)
-  ctx.lineTo(w * 0.91, horizonY - h * 0.12)
-  ctx.lineTo(w, horizonY - h * 0.04)
-  ctx.lineTo(w, horizonY)
+  ctx.moveTo(-40, horizonY)
+  ctx.lineTo(w * 0.14 - panBg, horizonY - h * 0.11)
+  ctx.lineTo(w * 0.32 - panBg, horizonY - h * 0.05)
+  ctx.lineTo(w * 0.52 - panBg, horizonY - h * 0.13)
+  ctx.lineTo(w * 0.74 - panBg, horizonY - h * 0.06)
+  ctx.lineTo(w * 0.91 - panBg, horizonY - h * 0.12)
+  ctx.lineTo(w + 40, horizonY - h * 0.04)
+  ctx.lineTo(w + 40, horizonY)
   ctx.closePath()
   ctx.fill()
 
@@ -294,13 +299,13 @@ function drawGoldenAge2046Scene(ctx, w, h, lt, freezeTint = 0) {
   ctx.fillStyle = waterGrad
   ctx.fillRect(0, horizonY, w, h - horizonY)
 
-  // 2. PLAN INTERMÉDIAIRE : 48 tours bio-architecturales sculptées en 3 plans parallaxe + passerelles aériennes
+  // 2. PLAN INTERMÉDIAIRE : 48 tours bio-architecturales sculptées (parallaxe pan * 0.55) + dôme central
   for (let layer = 0; layer < 3; layer += 1) {
-    const parallax = layer === 0 ? 0.18 : layer === 1 ? 0.48 : 0.92
+    const layerOffset = layer === 0 ? panMid * 0.76 : layer === 1 ? panMid : panMid * 1.24
     for (let i = 0; i < MEGA_TOWERS.length; i += 1) {
       const tw = MEGA_TOWERS[i]
       if (tw.layer !== layer) continue
-      const bx = tw.xBase * w - pan * parallax
+      const bx = tw.xBase * w - layerOffset
       const bw = tw.w * w
       const bh = tw.h * h
       const by = horizonY - bh + breathY * (0.2 + layer * 0.22)
@@ -317,8 +322,8 @@ function drawGoldenAge2046Scene(ctx, w, h, lt, freezeTint = 0) {
     }
   }
 
-  // Sanctuaire Géodésique central (dôme de verre blanc & or rayonnant sur la baie)
-  const domeX = w * 0.49 - pan * 0.62
+  // Sanctuaire Géodésique central (dôme de verre blanc & or rayonnant sur la baie, plan intermédiaire pan * 0.55)
+  const domeX = w * 0.49 - panMid
   const domeR = Math.min(w, h) * 0.135
   ctx.save()
   const domeFill = ctx.createRadialGradient(domeX, horizonY - domeR * 0.3, 6, domeX, horizonY, domeR)
@@ -369,14 +374,19 @@ function drawGoldenAge2046Scene(ctx, w, h, lt, freezeTint = 0) {
   ctx.fillStyle = sunWater
   ctx.fillRect(0, horizonY, w, h - horizonY)
 
-  // 48 ondulations scintillantes animées sur la surface de l'eau
+  // 48 ondulations dorées scintillantes (premier plan pan * 1.0 + scintillement Math.sin(t * 3.2 + i))
   ctx.globalCompositeOperation = 'lighter'
   for (let i = 0; i < WATER_RIPPLES.length; i += 1) {
     const rp = WATER_RIPPLES[i]
     const ry = horizonY + 4 + rp.yFrac * (h - horizonY - 12)
-    const rx = sunX + rp.xOff * w * (0.25 + rp.yFrac * 1.45) + Math.sin(lt * rp.speed + rp.phase) * 16
-    const rw = rp.width * w * (0.24 + rp.yFrac * 1.15)
-    const alpha = (0.38 - rp.yFrac * 0.24) * (0.65 + 0.35 * Math.sin(lt * 2.4 + rp.phase))
+    const shimmer = 0.5 + 0.5 * Math.sin(absT * 3.2 + i)
+    const rx =
+      sunX -
+      panFg * (0.45 + rp.yFrac * 0.55) +
+      rp.xOff * w * (0.25 + rp.yFrac * 1.45) +
+      Math.sin(lt * rp.speed + rp.phase) * 16
+    const rw = rp.width * w * (0.24 + rp.yFrac * 1.15) * (0.85 + shimmer * 0.32)
+    const alpha = (0.4 - rp.yFrac * 0.22) * (0.48 + 0.52 * shimmer)
     ctx.fillStyle =
       i % 4 === 0
         ? `rgba(186, 242, 255, ${(alpha * 0.72).toFixed(3)})`
@@ -389,11 +399,11 @@ function drawGoldenAge2046Scene(ctx, w, h, lt, freezeTint = 0) {
   ctx.fillStyle = 'rgba(255, 246, 218, 0.78)'
   ctx.fillRect(0, horizonY - 1.5, w, 3)
 
-  // 3. PREMIER PLAN VIVANT : 28 oiseaux / drones lumineux + pollen solaire doré
+  // 3. PREMIER PLAN VIVANT (parallaxe pan * 1.0) : 28 oiseaux / drones lumineux + pollen solaire doré
   ctx.save()
   for (let i = 0; i < SKY_DRONES.length; i += 1) {
     const d = SKY_DRONES[i]
-    const dx = ((d.x0 + lt * d.speed) % 1.2 - 0.1) * w
+    const dx = ((d.x0 + lt * d.speed) % 1.2 - 0.1) * w - panFg
     const dy = (d.y0 + Math.sin(lt * 1.6 + d.phase) * d.ampY) * h + breathY * 0.8
     if (d.isBird) {
       const flap = Math.sin(lt * 6.5 + d.phase) * d.size * 0.55
@@ -439,7 +449,7 @@ function drawGoldenAge2046Scene(ctx, w, h, lt, freezeTint = 0) {
 export function renderAct4(ctx, w, h, t) {
   const lt = t - 27.0 // 0 -> 11.0 s
 
-  drawGoldenAge2046Scene(ctx, w, h, lt, 0)
+  drawGoldenAge2046Scene(ctx, w, h, lt, 0, t)
 
   // Titre monumental avec halo atmosphérique discret pour lisibilité grand écran
   const titleAlpha = smoothstep(0.65, 1.85, lt)
@@ -488,15 +498,45 @@ export function renderAct4(ctx, w, h, t) {
   drawCinemaVignette(ctx, w, h, 0.34)
 }
 
+// Intégrale analytique bullet-time Acte V (0 allocation) :
+// vitesse = 0.18 entre t = 38.4 s et t = 40.0 s (suspension dramatique), puis rampe progressive -> 2.2
+function computeBulletTimeClock(absT, shatterAbsT) {
+  if (absT <= shatterAbsT) return 0
+  let acc = 0
+  // Segment 1 : [shatterAbsT, 38.4] à vitesse 1.0
+  const s1End = Math.min(absT, 38.4)
+  if (s1End > shatterAbsT) {
+    acc += s1End - shatterAbsT
+  }
+  // Segment 2 : [38.4, 40.0] en bullet-time cinéma (vitesse = 0.18)
+  const s2Start = Math.max(shatterAbsT, 38.4)
+  const s2End = Math.min(absT, 40.0)
+  if (s2End > s2Start) {
+    acc += (s2End - s2Start) * 0.18
+  }
+  // Segment 3 : [40.0, 47.0] ré-accélération progressive de 0.18 jusqu'à 2.2
+  if (absT > 40.0) {
+    const dt3 = absT - 40.0
+    const rampDur = 5.5
+    const rampDt = Math.min(dt3, rampDur)
+    // Intégrale de (0.18 + (2.02 / rampDur) * u) du
+    acc += 0.18 * rampDt + (0.5 * (2.02 / rampDur)) * rampDt * rampDt
+    if (dt3 > rampDur) {
+      acc += (dt3 - rampDur) * 2.2
+    }
+  }
+  return acc
+}
+
 // ---------------- ACTE V : LA RUPTURE MÉMORIELLE (38 -> 47 s) ----------------
 
 export function renderAct5(ctx, w, h, t) {
   const lt = t - 38.0 // 0 -> 9.0 s
-  const shatterAt = 1.45
+  const shatterAt = 0.42 // Brisure à t = 38.42 s -> entre immédiatement dans le bullet-time (38.4 -> 40.0 s)
   const cx = w * 0.5
   const cy = h * 0.5
 
-  // Phase A (0 -> 1.45 s) : Alerte rouge/ambre, gel du ciel de 2046 + pixelisation corrompue
+  // Phase A (0 -> 0.42 s) : Alerte rouge/ambre, gel du ciel de 2046 + pixelisation corrompue
   if (lt < shatterAt) {
     const corr = smoothstep(0, shatterAt, lt)
     const jx = Math.sin(t * 74) * corr * 10
@@ -504,7 +544,7 @@ export function renderAct5(ctx, w, h, t) {
 
     ctx.save()
     ctx.translate(jx, jy)
-    drawGoldenAge2046Scene(ctx, w, h, 11.0, corr)
+    drawGoldenAge2046Scene(ctx, w, h, 11.0, corr, t)
     ctx.restore()
 
     ctx.fillStyle = `rgba(220, 38, 38, ${(0.12 + corr * 0.24).toFixed(3)})`
@@ -537,10 +577,11 @@ export function renderAct5(ctx, w, h, t) {
     return
   }
 
-  // Phase B & C (1.45 -> 9.0 s) : 64 éclats de verre en apesanteur + 110 micro-paillettes + retour 2046 -> 2026
-  const st = lt - shatterAt // 0 -> 7.55 s
-  const sp = clamp(st / 7.55, 0, 1)
-  const reversePull = smoothstep(4.5, 7.25, st)
+  // Phase B & C (0.42 -> 9.0 s) : 64 éclats en bullet-time (38.4 -> 40.0 s : 0.18x, puis -> 2.2x) + retour 2046 -> 2026
+  const st = lt - shatterAt // 0 -> 8.58 s
+  const sp = clamp(st / 8.58, 0, 1)
+  const reversePull = smoothstep(5.4, 8.25, st)
+  const bulletTimeClock = computeBulletTimeClock(t, 38.0 + shatterAt)
 
   // 1. ARRIÈRE-PLAN : Vide abyssal traversé par l'écho mourant carmin/ambre de 2046
   ctx.fillStyle = '#03040a'
@@ -596,16 +637,16 @@ export function renderAct5(ctx, w, h, t) {
   }
   ctx.restore()
 
-  // 2. PLAN INTERMÉDIAIRE & PREMIER PLAN : 110 micro-paillettes + 64 éclats de verre suspendus DANS le cadre !
-  const zeroGTime = 1 - Math.exp(-st * 1.35)
-  const shardFade = 1 - smoothstep(6.3, 7.38, st)
+  // 2. PLAN INTERMÉDIAIRE & PREMIER PLAN : 110 micro-paillettes + 64 éclats de verre en bullet-time !
+  const zeroGTime = 1 - Math.exp(-bulletTimeClock * 0.72)
+  const shardFade = 1 - smoothstep(7.3, 8.38, st)
 
   if (shardFade > 0.01) {
     // 110 paillettes de poussière de verre scintillant en apesanteur
     for (let i = 0; i < SHARD_SPARKLES.length; i += 1) {
       const spk = SHARD_SPARKLES[i]
       const sx = lerp(spk.x0 + spk.vx * zeroGTime, 0.5, reversePull * reversePull) * w
-      const sy = lerp(spk.y0 + spk.vy * zeroGTime + Math.sin(st * 1.4 + spk.phase) * 0.008, 0.5, reversePull * reversePull) * h
+      const sy = lerp(spk.y0 + spk.vy * zeroGTime + Math.sin(bulletTimeClock * 1.15 + spk.phase) * 0.008, 0.5, reversePull * reversePull) * h
       const glint = (0.35 + 0.65 * Math.abs(Math.sin(t * 4.2 + spk.phase))) * shardFade
       ctx.fillStyle =
         spk.tone === 'gold'
@@ -618,16 +659,20 @@ export function renderAct5(ctx, w, h, t) {
       ctx.fill()
     }
 
-    // 64 éclats de verre biseautés reflétant des fragments de 2046 en apesanteur
+    // 64 éclats de verre biseautés reflétant des fragments de 2046 (bullet-time 0.18x -> 2.2x)
     const minDim = Math.min(w, h)
     for (let i = 0; i < GLASS_SHARDS_64.length; i += 1) {
       const sh = GLASS_SHARDS_64[i]
-      const driftX = clamp(sh.cx + sh.vx * zeroGTime, 0.04, 0.96)
-      const driftY = clamp(sh.cy + sh.vy * zeroGTime + Math.sin(st * 1.05 + i) * 0.012, 0.14, 0.86)
+      const driftX = clamp(sh.cx + sh.vx * (0.28 + zeroGTime * 0.92), 0.04, 0.96)
+      const driftY = clamp(
+        sh.cy + sh.vy * (0.28 + zeroGTime * 0.92) + Math.sin(bulletTimeClock * 0.9 + i) * 0.012,
+        0.14,
+        0.86,
+      )
       const x = lerp(driftX, 0.5, reversePull * reversePull) * w
       const y = lerp(driftY, 0.5, reversePull * reversePull) * h
       const r = sh.size * minDim * sh.zDepth * (1 - reversePull * 0.72)
-      const rot = sh.rot0 + sh.vRot * zeroGTime * 0.55 + st * sh.vRot * 0.14 - reversePull * 3.0
+      const rot = sh.rot0 + sh.vRot * bulletTimeClock * 0.36 - reversePull * 3.0
 
       ctx.save()
       ctx.translate(x, y)
@@ -680,9 +725,9 @@ export function renderAct5(ctx, w, h, t) {
   }
 
   // 3. COMPTEUR INVERSÉ RAPIDE 2046 -> 2026 + TEXTE CHOC D'EFFACEMENT (avec halo sombre lisible)
-  const revFrac = smoothstep(0.55, 6.2, st)
+  const revFrac = smoothstep(1.55, 7.2, st)
   const revYear = Math.max(2026, Math.round(2046 - revFrac * 20))
-  const textAlpha = smoothstep(0.2, 0.8, st) * (1 - smoothstep(6.4, 7.2, st))
+  const textAlpha = smoothstep(0.35, 1.0, st) * (1 - smoothstep(7.4, 8.2, st))
 
   if (textAlpha > 0.01) {
     ctx.save()
@@ -734,8 +779,8 @@ export function renderAct5(ctx, w, h, t) {
       'crimson',
     )
   }
-  if (st > 6.6) {
-    const blackOut = smoothstep(6.6, 7.5, st)
+  if (st > 7.6) {
+    const blackOut = smoothstep(7.6, 8.5, st)
     ctx.fillStyle = `rgba(2, 4, 8, ${blackOut.toFixed(3)})`
     ctx.fillRect(0, 0, w, h)
   }

@@ -35,6 +35,7 @@ const CLOSED_MODALS = {
 export const useArchiveStore = create((set, get) => ({
   hasEntered: false,
   introDone: false,
+  introRunId: 0,
   isCinematicPlaying: false,
   cinematicStartedAt: 0,
   cinematicFadeOut: false,
@@ -49,6 +50,11 @@ export const useArchiveStore = create((set, get) => ({
   quizPassed: false,
   quizBestScore: 0,
   portalQuizOpen: false,
+  collapsePhase: 'idle', // 'idle' | 'alert' | 'blackhole' | 'vortex' | 'respawn'
+  collapseProgress: 0,
+  collapseStartedAt: 0,
+  collapseForcePlacement: null,
+  storyCompleted: false,
   isIndexOpen: false,
   isEpilogueOpen: false,
   isGuideOpen: false,
@@ -71,29 +77,38 @@ export const useArchiveStore = create((set, get) => ({
     soundEngine.setMuted(isMuted)
     narratorEngine.setMuted(isMuted)
     soundEngine.startCinematicScore()
-    set({
+    set((state) => ({
       hasEntered: true,
       introDone: false,
+      introRunId: state.introRunId + 1,
       isCinematicPlaying: true,
       cinematicStartedAt: performance.now(),
       cinematicFadeOut: false,
-    })
+    }))
   },
 
   replayIntro: () => {
     const { isMuted } = get()
+    soundEngine.stopCollapseAlarm()
     soundEngine.start()
     soundEngine.setMuted(isMuted)
     narratorEngine.setMuted(isMuted)
     soundEngine.startCinematicScore()
     set((state) => ({
       ...CLOSED_MODALS,
+      is404Open: false,
       hasEntered: true,
       introDone: false,
+      introRunId: state.introRunId + 1,
       isCinematicPlaying: true,
       cinematicStartedAt: performance.now(),
       cinematicFadeOut: false,
+      collapsePhase: 'idle',
+      collapseProgress: 0,
+      collapseStartedAt: 0,
+      collapseForcePlacement: null,
       teleportState: null,
+      hoveredExhibit: null,
       recenterNonce: state.recenterNonce + 1,
     }))
   },
@@ -159,6 +174,77 @@ export const useArchiveStore = create((set, get) => ({
         portalUnlocked: state.gameMode === 'free' || nextPassed,
       }
     }),
+
+  triggerRoom2Collapse: (force = false) => {
+    const state = get()
+    if (!force) {
+      if (
+        state.gameMode !== 'story' ||
+        state.storyCompleted ||
+        state.collapsePhase !== 'idle'
+      ) {
+        return false
+      }
+    }
+    if (force && state.isCinematicPlaying) {
+      narratorEngine.stop()
+      soundEngine.stopCinematicScore()
+    }
+    set({
+      ...CLOSED_MODALS,
+      is404Open: false,
+      hasEntered: true,
+      introDone: true,
+      isCinematicPlaying: false,
+      teleportState: null,
+      hoveredExhibit: null,
+      collapsePhase: 'alert',
+      collapseProgress: 0.08,
+      collapseStartedAt: performance.now(),
+      collapseForcePlacement: force
+        ? {
+            id: Date.now() + Math.random(),
+            pos: [0, 1.65, -17.5],
+            lookAt: [0, 2.4, -21],
+          }
+        : null,
+    })
+    return true
+  },
+
+  setCollapsePhase: (phase) =>
+    set((state) => {
+      const progressByPhase = {
+        idle: 0,
+        alert: 0.12,
+        blackhole: 0.42,
+        vortex: 0.74,
+        respawn: 0.92,
+      }
+      return {
+        collapsePhase: phase,
+        collapseProgress: progressByPhase[phase] ?? state.collapseProgress,
+        eraMode: phase === 'respawn' ? '2026' : state.eraMode,
+      }
+    }),
+
+  completeCollapseRespawn: () => {
+    soundEngine.stopCinematicScore()
+    soundEngine.stopCollapseAlarm()
+    set((state) => ({
+      ...CLOSED_MODALS,
+      eraMode: '2026',
+      storyCompleted: true,
+      portalUnlocked: true,
+      collapsePhase: 'idle',
+      collapseProgress: 0,
+      collapseStartedAt: 0,
+      collapseForcePlacement: null,
+      teleportState: null,
+      hoveredExhibit: null,
+      recenterNonce: state.recenterNonce + 1,
+    }))
+  },
 
   toggleEraMode: () => {
     const state = get()
@@ -308,6 +394,11 @@ export const useArchiveStore = create((set, get) => ({
       quizPassed: false,
       quizBestScore: 0,
       portalUnlocked: state.gameMode === 'free',
+      collapsePhase: 'idle',
+      collapseProgress: 0,
+      collapseStartedAt: 0,
+      collapseForcePlacement: null,
+      storyCompleted: false,
       teleportState: null,
       hoveredExhibit: null,
       recenterNonce: state.recenterNonce + 1,

@@ -21,6 +21,7 @@ export function IntroOverlay() {
   const isCinematicPlaying = useArchiveStore((state) => state.isCinematicPlaying)
   const cinematicStartedAt = useArchiveStore((state) => state.cinematicStartedAt)
   const cinematicFadeOut = useArchiveStore((state) => state.cinematicFadeOut)
+  const introRunId = useArchiveStore((state) => state.introRunId)
   const enterArchive = useArchiveStore((state) => state.enterArchive)
   const finishCinematic = useArchiveStore((state) => state.finishCinematic)
 
@@ -117,7 +118,7 @@ export function IntroOverlay() {
     return () => {
       clearInterval(interval)
     }
-  }, [isCinematicPlaying, cinematicStartedAt])
+  }, [isCinematicPlaying, cinematicStartedAt, introRunId])
 
   // Ouverture douce des bandes noires 2.39:1 à la fin de la cinématique
   if (hasEntered && !isCinematicPlaying && cinematicFadeOut) {
@@ -136,11 +137,11 @@ export function IntroOverlay() {
 
     return (
       <div
-        className={`cinema-intro ${currentAct.index === 5 ? 'cinema-intro--wakeup' : ''}`}
+        className={`intro-overlay cinema-intro ${currentAct.index === 5 ? 'cinema-intro--wakeup' : ''}`}
         role="status"
         aria-live="polite"
       >
-        <CinematicIntroCanvas startedAt={cinematicStartedAt} />
+        <CinematicIntroCanvas startedAt={cinematicStartedAt} runId={introRunId} />
 
         <div className="cinematic-letterbox cinema-intro__chrome">
           <div className="cinematic-letterbox__bar cinematic-letterbox__bar--top">

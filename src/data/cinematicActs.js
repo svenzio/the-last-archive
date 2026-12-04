@@ -60,7 +60,7 @@ export const CINEMATIC_ACTS = [
     start: 47.0,
     end: CINEMATIC_TOTAL_DURATION,
     subtitle:
-      "Vos paupières s'ouvrent sous la verrière lumineuse. Le Chrono-Scanner s'initialise : restaurez les cinq percées avant qu'elles ne s'effacent.",
+      '2046 — Vous vous réveillez dans la Salle 1 de The Last Archive. Explorez les archives, réussissez le QCM (80 %) et franchissez la Porte Nord...',
   },
 ]
 

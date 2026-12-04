@@ -6,6 +6,7 @@ import { CuboidCollider, RigidBody } from '@react-three/rapier'
 import { useArchiveStore } from '../../store/useArchiveStore'
 import { EXHIBITS } from '../../data/exhibitData'
 import '../../shaders/HologramMaterial'
+import '../../shaders/BlackHoleMaterial'
 
 // Géométries partagées (socles, anneaux unifiés & poussières lumineuses instanciés)
 const PLINTH_PROFILE = [
@@ -44,6 +45,42 @@ const DUST_SEEDS = Array.from({ length: DUST_COUNT }, (_, i) => {
   }
 })
 
+// 56 débris architecturaux (marbre, laiton & éclats d'énergie) pour l'effondrement de la Salle 2 (1 InstancedMesh)
+const DEBRIS_COUNT = 56
+const SHARED_DEBRIS_GEO = new THREE.DodecahedronGeometry(0.24, 0)
+const BLACK_HOLE_POS = new THREE.Vector3(0, 2.4, -21)
+const ALARM_RED = new THREE.Color('#ff293b')
+const ALARM_AMBER = new THREE.Color('#f59e0b')
+const SINGULARITY_VIOLET = new THREE.Color('#b64dff')
+const SINGULARITY_ORANGE = new THREE.Color('#ff7b24')
+const SANCTUARY_CALM_LIGHT = new THREE.Color('#7ce8b8')
+const ECLIPSE_BG = new THREE.Color('#080614')
+const ECLIPSE_WALL = new THREE.Color('#252b3d')
+const ECLIPSE_FLOOR = new THREE.Color('#1a2030')
+
+const DEBRIS_SEEDS = Array.from({ length: DEBRIS_COUNT }, (_, i) => {
+  const s1 = Math.sin(i * 19.3 + 1.7) * 43758.5453
+  const r1 = s1 - Math.floor(s1)
+  const s2 = Math.sin(i * 41.7 + 3.1) * 43758.5453
+  const r2 = s2 - Math.floor(s2)
+  const s3 = Math.sin(i * 73.1 + 5.9) * 43758.5453
+  const r3 = s3 - Math.floor(s3)
+  const angle = r1 * Math.PI * 2
+  const radius = 2.6 + r2 * 5.6
+  return {
+    startX: Math.cos(angle) * radius,
+    startY: 0.7 + r3 * 4.7,
+    startZ: -21 + Math.sin(angle) * (radius * 0.9),
+    angle,
+    radius,
+    spinSpeed: (r1 - 0.5) * 6.5,
+    scaleX: 0.55 + r2 * 1.25,
+    scaleY: 0.35 + r3 * 0.95,
+    scaleZ: 0.45 + r1 * 1.05,
+    tone: i % 5 === 0 ? 'violet' : i % 3 === 0 ? 'gold' : 'marble',
+  }
+})
+
 // Objets réutilisés hors boucle useFrame (zéro allocation mémoire par frame)
 const _animDummy = new THREE.Object3D()
 const _tmpColor = new THREE.Color()
@@ -55,14 +92,17 @@ const WALL_THICKNESS = 0.5
 const SKYLIGHT_SIZE = 10.6
 const CEILING_MARGIN = (ROOM_SIZE - SKYLIGHT_SIZE) / 2
 
-// Dimensions du portail Nord et du Sanctuaire de Synthèse (6m x 6m)
+// Dimensions du portail Nord et de la Salle 2 / Sanctuaire (14m x 16m : z = -10..-26, Trou Noir à z = -21)
 const PORTAL_WIDTH = 3.6
 const PORTAL_HEIGHT = 4.0
 const PORTAL_HALF_W = PORTAL_WIDTH / 2
 const NORTH_SIDE_WIDTH = (ROOM_SIZE - PORTAL_WIDTH) / 2
-const SANCTUARY_SIZE = 6
-const SANCTUARY_HEIGHT = 5.2
-const SANCTUARY_CENTER_Z = -HALF_SIZE - SANCTUARY_SIZE / 2
+const SANCTUARY_WIDTH = 14
+const SANCTUARY_DEPTH = 16
+const SANCTUARY_HEIGHT = 5.8
+const SANCTUARY_CENTER_Z = -HALF_SIZE - SANCTUARY_DEPTH / 2 // -18
+const SANCTUARY_SOUTH_SIDE_W = (SANCTUARY_WIDTH - PORTAL_WIDTH) / 2 // 5.2
+const MONOLITH_Z = -24.2
 const CONDUIT_W = 0.072
 const CONDUIT_H = 0.012
 const CONDUIT_Y = 0.012
@@ -184,6 +224,10 @@ export function MuseumRoom() {
   const conesRef = useRef(null)
   const ringsRef = useRef(null)
   const dustRef = useRef(null)
+  const debrisRef = useRef(null)
+  const blackHoleMeshRef = useRef(null)
+  const blackHoleMatRef = useRef(null)
+  const room2LightRef = useRef(null)
   const floorMatRef = useRef(null)
   const ambientLightRef = useRef(null)
   const hemiLightRef = useRef(null)
@@ -280,29 +324,29 @@ export function MuseumRoom() {
         scale: [PORTAL_WIDTH, ROOM_HEIGHT - PORTAL_HEIGHT, 1],
       },
       {
-        pos: [0, SANCTUARY_HEIGHT / 2, -HALF_SIZE - SANCTUARY_SIZE],
+        pos: [0, SANCTUARY_HEIGHT / 2, -HALF_SIZE - SANCTUARY_DEPTH],
         rotY: 0,
-        scale: [SANCTUARY_SIZE, SANCTUARY_HEIGHT, 1],
+        scale: [SANCTUARY_WIDTH, SANCTUARY_HEIGHT, 1],
       },
       {
-        pos: [-SANCTUARY_SIZE / 2, SANCTUARY_HEIGHT / 2, SANCTUARY_CENTER_Z],
+        pos: [-SANCTUARY_WIDTH / 2, SANCTUARY_HEIGHT / 2, SANCTUARY_CENTER_Z],
         rotY: Math.PI / 2,
-        scale: [SANCTUARY_SIZE, SANCTUARY_HEIGHT, 1],
+        scale: [SANCTUARY_DEPTH, SANCTUARY_HEIGHT, 1],
       },
       {
-        pos: [SANCTUARY_SIZE / 2, SANCTUARY_HEIGHT / 2, SANCTUARY_CENTER_Z],
+        pos: [SANCTUARY_WIDTH / 2, SANCTUARY_HEIGHT / 2, SANCTUARY_CENTER_Z],
         rotY: -Math.PI / 2,
-        scale: [SANCTUARY_SIZE, SANCTUARY_HEIGHT, 1],
+        scale: [SANCTUARY_DEPTH, SANCTUARY_HEIGHT, 1],
       },
       {
-        pos: [-2.4, SANCTUARY_HEIGHT / 2, -HALF_SIZE - 0.04],
+        pos: [-(PORTAL_HALF_W + SANCTUARY_SOUTH_SIDE_W / 2), SANCTUARY_HEIGHT / 2, -HALF_SIZE - 0.04],
         rotY: Math.PI,
-        scale: [1.2, SANCTUARY_HEIGHT, 1],
+        scale: [SANCTUARY_SOUTH_SIDE_W, SANCTUARY_HEIGHT, 1],
       },
       {
-        pos: [2.4, SANCTUARY_HEIGHT / 2, -HALF_SIZE - 0.04],
+        pos: [PORTAL_HALF_W + SANCTUARY_SOUTH_SIDE_W / 2, SANCTUARY_HEIGHT / 2, -HALF_SIZE - 0.04],
         rotY: Math.PI,
-        scale: [1.2, SANCTUARY_HEIGHT, 1],
+        scale: [SANCTUARY_SOUTH_SIDE_W, SANCTUARY_HEIGHT, 1],
       },
       {
         pos: [0, PORTAL_HEIGHT + (SANCTUARY_HEIGHT - PORTAL_HEIGHT) / 2, -HALF_SIZE - 0.04],
@@ -333,7 +377,7 @@ export function MuseumRoom() {
       },
       {
         pos: [0, SANCTUARY_HEIGHT, SANCTUARY_CENTER_Z],
-        scale: [SANCTUARY_SIZE, SANCTUARY_SIZE, 1],
+        scale: [SANCTUARY_WIDTH, SANCTUARY_DEPTH, 1],
       },
     ],
     [],
@@ -356,9 +400,13 @@ export function MuseumRoom() {
     list.push({ pos: [PORTAL_HALF_W + 0.2, PORTAL_HEIGHT / 2, -HALF_SIZE + 0.1], rotY: 0, scale: [0.4, PORTAL_HEIGHT, 0.56] })
     list.push({ pos: [0, PORTAL_HEIGHT + 0.2, -HALF_SIZE + 0.1], rotY: 0, scale: [PORTAL_WIDTH + 0.8, 0.4, 0.56] })
 
-    // Colonnes du Sanctuaire encadrant le monolithe
-    list.push({ pos: [-2.65, SANCTUARY_HEIGHT / 2, -HALF_SIZE - SANCTUARY_SIZE + 0.25], rotY: 0, scale: [0.36, SANCTUARY_HEIGHT, 0.36] })
-    list.push({ pos: [2.65, SANCTUARY_HEIGHT / 2, -HALF_SIZE - SANCTUARY_SIZE + 0.25], rotY: 0, scale: [0.36, SANCTUARY_HEIGHT, 0.36] })
+    // Colonnes monumentales de la Salle 2 (0 draw call supplémentaire, même InstancedMesh)
+    list.push({ pos: [-6.65, SANCTUARY_HEIGHT / 2, -14.5], rotY: 0, scale: [0.46, SANCTUARY_HEIGHT, 0.46] })
+    list.push({ pos: [6.65, SANCTUARY_HEIGHT / 2, -14.5], rotY: 0, scale: [0.46, SANCTUARY_HEIGHT, 0.46] })
+    list.push({ pos: [-6.65, SANCTUARY_HEIGHT / 2, -21.0], rotY: 0, scale: [0.46, SANCTUARY_HEIGHT, 0.46] })
+    list.push({ pos: [6.65, SANCTUARY_HEIGHT / 2, -21.0], rotY: 0, scale: [0.46, SANCTUARY_HEIGHT, 0.46] })
+    list.push({ pos: [-3.1, SANCTUARY_HEIGHT / 2, -25.65], rotY: 0, scale: [0.42, SANCTUARY_HEIGHT, 0.42] })
+    list.push({ pos: [3.1, SANCTUARY_HEIGHT / 2, -25.65], rotY: 0, scale: [0.42, SANCTUARY_HEIGHT, 0.42] })
 
     return list
   }, [])
@@ -506,6 +554,28 @@ export function MuseumRoom() {
       })
       if (dustRef.current.instanceColor) {
         dustRef.current.instanceColor.needsUpdate = true
+      }
+    }
+
+    // Couleurs initiales des 56 débris architecturaux Salle 2 (marbre clair, laiton, éclats violets)
+    if (debrisRef.current) {
+      const colMarble = new THREE.Color('#cfd8e3')
+      const colGold = new THREE.Color('#d8a657')
+      const colViolet = new THREE.Color('#a855f7')
+      DEBRIS_SEEDS.forEach((seed, index) => {
+        dummy.position.set(seed.startX, seed.startY, seed.startZ)
+        dummy.rotation.set(0, 0, 0)
+        dummy.scale.set(seed.scaleX, seed.scaleY, seed.scaleZ)
+        dummy.updateMatrix()
+        debrisRef.current.setMatrixAt(index, dummy.matrix)
+        debrisRef.current.setColorAt(
+          index,
+          seed.tone === 'violet' ? colViolet : seed.tone === 'gold' ? colGold : colMarble,
+        )
+      })
+      debrisRef.current.instanceMatrix.needsUpdate = true
+      if (debrisRef.current.instanceColor) {
+        debrisRef.current.instanceColor.needsUpdate = true
       }
     }
   }, [
@@ -683,6 +753,16 @@ export function MuseumRoom() {
     [],
   )
 
+  const debrisMaterial = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: '#ffffff',
+        roughness: 0.44,
+        metalness: 0.28,
+      }),
+    [],
+  )
+
   const doorColor = useMemo(() => new THREE.Color('#d9932e'), [])
   const doorRimColor = useMemo(() => new THREE.Color('#ffe09c'), [])
   const monolithColor = useMemo(() => new THREE.Color('#14b898'), [])
@@ -701,6 +781,7 @@ export function MuseumRoom() {
       conduitMaterial.dispose()
       plinthMaterial.dispose()
       coneMaterial.dispose()
+      debrisMaterial.dispose()
       lockedLabelTexture?.dispose()
     }
   }, [
@@ -714,6 +795,7 @@ export function MuseumRoom() {
     conduitMaterial,
     plinthMaterial,
     coneMaterial,
+    debrisMaterial,
     lockedLabelTexture,
   ])
 
@@ -724,9 +806,19 @@ export function MuseumRoom() {
     const storeState = useArchiveStore.getState()
     const targetOpen = storeState.portalUnlocked ? 1 : 0
     const targetEra = storeState.eraMode === '2026' ? 1 : 0
+    const cPhase = storeState.collapsePhase
+    const isCollapsing = cPhase !== 'idle'
+    const cSec =
+      isCollapsing && storeState.collapseStartedAt > 0
+        ? Math.max(0, (performance.now() - storeState.collapseStartedAt) / 1000)
+        : 0
 
-    // Transition fluide 2046 (0) <-> 2026 (1) de toute l'ambiance 3D
-    eraBlendRef.current = THREE.MathUtils.damp(eraBlendRef.current, targetEra, 5.4, dt)
+    // Transition fluide 2046 (0) <-> 2026 (1) (instantanée lors du respawn en 2026)
+    if (cPhase === 'respawn') {
+      eraBlendRef.current = 1
+    } else {
+      eraBlendRef.current = THREE.MathUtils.damp(eraBlendRef.current, targetEra, 5.4, dt)
+    }
     const era = eraBlendRef.current
 
     if (state.scene.background && state.scene.background.isColor) {
@@ -823,17 +915,18 @@ export function MuseumRoom() {
 
     // Anime les 5 anneaux orbitaux d'hologrammes, 5 halos de socle & 3 anneaux suspendus sous la verrière
     const rings = ringsRef.current
+    const collapseChaos = cPhase === 'alert' ? 1 : cPhase === 'blackhole' ? 2.4 : 0
     if (rings) {
-      const spinBoost = 1 + era * 0.75
+      const spinBoost = 1 + era * 0.75 + collapseChaos * 1.85
       for (let i = 0; i < EXHIBITS.length; i += 1) {
         const [exX, exY, exZ] = EXHIBITS[i].position
         const phase = elapsed * 0.72 * spinBoost + i * 1.25
 
         _animDummy.position.set(exX, exY + 2.02 + Math.sin(phase) * 0.06, exZ)
         _animDummy.rotation.set(
-          Math.PI / 2.6 + Math.sin(phase * 0.65) * 0.2,
+          Math.PI / 2.6 + Math.sin(phase * 0.65) * (0.2 + collapseChaos * 0.35),
           elapsed * (i % 2 === 0 ? 0.52 : -0.46) * spinBoost + i,
-          0.3 * Math.cos(phase * 0.5),
+          (0.3 + collapseChaos * 0.25) * Math.cos(phase * 0.5),
         )
         _animDummy.scale.set(0.84, 0.84, 0.78)
         _animDummy.updateMatrix()
@@ -849,10 +942,11 @@ export function MuseumRoom() {
 
       for (let c = 0; c < CEILING_RING_CONFIGS.length; c += 1) {
         const cfg = CEILING_RING_CONFIGS[c]
-        _animDummy.position.set(0, cfg.y + Math.sin(elapsed * 0.6 + c * 1.4) * 0.035, 0)
+        const tiltBoost = 1 + collapseChaos * 3.8
+        _animDummy.position.set(0, cfg.y + Math.sin(elapsed * 0.6 + c * 1.4) * (0.035 + collapseChaos * 0.08), 0)
         _animDummy.rotation.set(
-          Math.PI / 2 + Math.sin(elapsed * 0.35 + c) * cfg.tiltX,
-          Math.cos(elapsed * 0.28 + c) * cfg.tiltZ,
+          Math.PI / 2 + Math.sin(elapsed * (0.35 + collapseChaos * 1.4) + c) * cfg.tiltX * tiltBoost,
+          Math.cos(elapsed * (0.28 + collapseChaos * 1.2) + c) * cfg.tiltZ * tiltBoost,
           elapsed * cfg.speedY * spinBoost,
         )
         _animDummy.scale.set(cfg.r, cfg.r, 1.35)
@@ -872,6 +966,136 @@ export function MuseumRoom() {
       rings.instanceMatrix.needsUpdate = true
       if (Math.abs(era - lastDustEraRef.current) > 0.005 && rings.instanceColor) {
         rings.instanceColor.needsUpdate = true
+      }
+    }
+
+    // Éclairage d'alarme / grésillement + éclipse gravitationnelle + débris + Trou Noir Gargantua (0 alloc/frame)
+    if (room2LightRef.current) {
+      if (cPhase === 'alert') {
+        const strobe = 0.5 + 0.5 * Math.sin(elapsed * 14.5)
+        const flicker = Math.sin(elapsed * 53.0) > -0.35 ? 1 : 0.3
+        room2LightRef.current.color.lerpColors(ALARM_AMBER, ALARM_RED, strobe)
+        room2LightRef.current.intensity = (10 + strobe * 14) * flicker
+        if (dirLightRef.current) {
+          dirLightRef.current.intensity *= 0.45 + 0.55 * flicker
+        }
+      } else if (cPhase === 'blackhole' || cPhase === 'vortex') {
+        const bhFade = THREE.MathUtils.clamp((cSec - 3.0) / 1.1, 0.35, 1)
+        const pulse = 0.5 + 0.5 * Math.sin(elapsed * 9.0)
+        room2LightRef.current.color.lerpColors(SINGULARITY_VIOLET, SINGULARITY_ORANGE, pulse)
+        room2LightRef.current.intensity = 14 + pulse * 8
+
+        // Assombrit la Salle 2 en éclipse dramatique pour détacher l'anneau de photons & les colonnes
+        if (state.scene.background && state.scene.background.isColor) {
+          state.scene.background.lerp(ECLIPSE_BG, bhFade * 0.92)
+        }
+        if (state.scene.fog) {
+          state.scene.fog.color.lerp(ECLIPSE_BG, bhFade * 0.92)
+          state.scene.fog.near = 10
+          state.scene.fog.far = 36
+        }
+        wallMaterial.color.lerp(ECLIPSE_WALL, bhFade * 0.84)
+        ceilingMaterial.color.lerp(ECLIPSE_WALL, bhFade * 0.86)
+        pillarMaterial.color.lerp(ECLIPSE_WALL, bhFade * 0.78)
+        sanctuaryFloorMaterial.color.lerp(ECLIPSE_FLOOR, bhFade * 0.85)
+
+        if (ambientLightRef.current) {
+          ambientLightRef.current.intensity = 0.22
+        }
+        if (hemiLightRef.current) {
+          hemiLightRef.current.intensity = 0.34
+        }
+        if (dirLightRef.current) {
+          dirLightRef.current.intensity = 0.28
+        }
+        if (fillLight1Ref.current) {
+          fillLight1Ref.current.intensity = 3.5
+        }
+        if (fillLight2Ref.current) {
+          fillLight2Ref.current.intensity = 3.5
+        }
+      } else {
+        room2LightRef.current.color.copy(SANCTUARY_CALM_LIGHT)
+        room2LightRef.current.intensity = 10
+      }
+    }
+
+    // 56 débris architecturaux en apesanteur -> spirale orbitale autour du Trou Noir [0, 2.4, -21]
+    const debris = debrisRef.current
+    if (debris) {
+      const showDebris = cPhase === 'alert' || cPhase === 'blackhole' || cPhase === 'vortex'
+      debris.visible = showDebris
+      if (showDebris) {
+        const bhProg =
+          cPhase === 'blackhole' || cPhase === 'vortex'
+            ? THREE.MathUtils.clamp((cSec - 3.0) / 3.4, 0, 1)
+            : 0
+        const alertProg = THREE.MathUtils.clamp(cSec / 3.0, 0, 1)
+
+        for (let i = 0; i < DEBRIS_COUNT; i += 1) {
+          const s = DEBRIS_SEEDS[i]
+          if (bhProg <= 0) {
+            // Phase alerte : blocs qui se détachent, tremblent et lévitent autour du joueur
+            const drop = Math.sin(alertProg * Math.PI * 0.5) * 0.85
+            const tremor = Math.sin(elapsed * 22 + i * 1.9) * 0.08 * alertProg
+            _animDummy.position.set(
+              s.startX + tremor,
+              Math.max(0.35, s.startY - drop + Math.sin(elapsed * 2.4 + i) * 0.25),
+              s.startZ + Math.cos(elapsed * 19 + i) * 0.06 * alertProg,
+            )
+            _animDummy.rotation.set(
+              elapsed * s.spinSpeed * 0.35 + i,
+              elapsed * s.spinSpeed * 0.45,
+              i * 0.5,
+            )
+            _animDummy.scale.set(s.scaleX, s.scaleY, s.scaleZ)
+          } else {
+            // Phase trou noir : anneau de blocs facettés en spirale accélérée autour de l'horizon (jamais empilés au centre)
+            const pull = bhProg * bhProg
+            const spiralAngle = s.angle + pull * 5.2 + elapsed * 1.5
+            const curR = 2.05 + s.radius * (1 - pull * 0.62)
+            const curY =
+              THREE.MathUtils.lerp(s.startY, BLACK_HOLE_POS.y + Math.sin(s.angle * 2) * 1.15, pull) +
+              Math.sin(spiralAngle) * 0.28 * (1 - pull * 0.4)
+            _animDummy.position.set(
+              BLACK_HOLE_POS.x + Math.cos(spiralAngle) * curR,
+              THREE.MathUtils.clamp(curY, 0.45, 5.2),
+              BLACK_HOLE_POS.z + Math.sin(spiralAngle) * curR * 0.72,
+            )
+            _animDummy.rotation.set(
+              elapsed * s.spinSpeed * 1.4 + i,
+              elapsed * s.spinSpeed * 1.8,
+              pull * 3.8,
+            )
+            const shrink = Math.max(0.42, 1 - pull * 0.46)
+            _animDummy.scale.set(
+              s.scaleX * shrink,
+              s.scaleY * shrink,
+              s.scaleZ * shrink * (1 + pull * 0.32),
+            )
+          }
+          _animDummy.updateMatrix()
+          debris.setMatrixAt(i, _animDummy.matrix)
+        }
+        debris.instanceMatrix.needsUpdate = true
+      }
+    }
+
+    // Sphère / Disque d'accrétion du Trou Noir Gargantua (1 seul mesh, billboardé face caméra)
+    const bhMesh = blackHoleMeshRef.current
+    if (bhMesh) {
+      const showHole = cPhase === 'blackhole' || cPhase === 'vortex'
+      bhMesh.visible = showHole
+      if (showHole) {
+        const bhProg = THREE.MathUtils.clamp((cSec - 3.0) / 3.4, 0, 1)
+        const easeGrow = 1 - Math.pow(1 - bhProg, 2.2)
+        const scale = 0.24 + easeGrow * 0.76
+        bhMesh.scale.setScalar(scale)
+        bhMesh.lookAt(state.camera.position)
+        if (blackHoleMatRef.current) {
+          blackHoleMatRef.current.uTime = elapsed
+          blackHoleMatRef.current.uIntensity = THREE.MathUtils.clamp(bhProg * 2.8, 0.45, 1.0)
+        }
       }
     }
 
@@ -948,23 +1172,23 @@ export function MuseumRoom() {
           />
 
           <CuboidCollider
-            args={[SANCTUARY_SIZE / 2, WALL_THICKNESS / 2, SANCTUARY_SIZE / 2]}
+            args={[SANCTUARY_WIDTH / 2, WALL_THICKNESS / 2, SANCTUARY_DEPTH / 2]}
             position={[0, -WALL_THICKNESS / 2, SANCTUARY_CENTER_Z]}
           />
           <CuboidCollider
-            args={[SANCTUARY_SIZE / 2, SANCTUARY_HEIGHT / 2, WALL_THICKNESS / 2]}
-            position={[0, SANCTUARY_HEIGHT / 2, -HALF_SIZE - SANCTUARY_SIZE - WALL_THICKNESS / 2]}
+            args={[SANCTUARY_WIDTH / 2, SANCTUARY_HEIGHT / 2, WALL_THICKNESS / 2]}
+            position={[0, SANCTUARY_HEIGHT / 2, -HALF_SIZE - SANCTUARY_DEPTH - WALL_THICKNESS / 2]}
           />
           <CuboidCollider
-            args={[WALL_THICKNESS / 2, SANCTUARY_HEIGHT / 2, SANCTUARY_SIZE / 2]}
-            position={[-SANCTUARY_SIZE / 2 - WALL_THICKNESS / 2, SANCTUARY_HEIGHT / 2, SANCTUARY_CENTER_Z]}
+            args={[WALL_THICKNESS / 2, SANCTUARY_HEIGHT / 2, SANCTUARY_DEPTH / 2]}
+            position={[-SANCTUARY_WIDTH / 2 - WALL_THICKNESS / 2, SANCTUARY_HEIGHT / 2, SANCTUARY_CENTER_Z]}
           />
           <CuboidCollider
-            args={[WALL_THICKNESS / 2, SANCTUARY_HEIGHT / 2, SANCTUARY_SIZE / 2]}
-            position={[SANCTUARY_SIZE / 2 + WALL_THICKNESS / 2, SANCTUARY_HEIGHT / 2, SANCTUARY_CENTER_Z]}
+            args={[WALL_THICKNESS / 2, SANCTUARY_HEIGHT / 2, SANCTUARY_DEPTH / 2]}
+            position={[SANCTUARY_WIDTH / 2 + WALL_THICKNESS / 2, SANCTUARY_HEIGHT / 2, SANCTUARY_CENTER_Z]}
           />
 
-          <CuboidCollider args={[0.55, 1.9, 0.35]} position={[0, 1.9, -13.3]} />
+          <CuboidCollider args={[0.55, 1.9, 0.35]} position={[0, 1.9, MONOLITH_Z]} />
         </RigidBody>
 
         {!portalUnlocked && (
@@ -992,7 +1216,7 @@ export function MuseumRoom() {
           />
         </mesh>
 
-        {/* Sol clair de l'alcôve du Sanctuaire de Synthèse (6m x 6m) */}
+        {/* Sol clair de la Salle 2 / Sanctuaire de Synthèse (14m x 16m, z = -10..-26) */}
         <mesh
           rotation={[-Math.PI / 2, 0, 0]}
           position={[0, 0.002, SANCTUARY_CENTER_Z]}
@@ -1000,7 +1224,7 @@ export function MuseumRoom() {
           frustumCulled={false}
           receiveShadow
         >
-          <planeGeometry args={[SANCTUARY_SIZE, SANCTUARY_SIZE]} />
+          <planeGeometry args={[SANCTUARY_WIDTH, SANCTUARY_DEPTH]} />
         </mesh>
 
         {/* 5 conduits au sol laiton -> cyan-menthe (1 seul InstancedMesh) */}
@@ -1180,9 +1404,39 @@ export function MuseumRoom() {
           )}
         </group>
 
-        {/* Monolithe sculptural sombre dans le Sanctuaire clair pour un contraste fort */}
+        {/* 56 débris architecturaux Salle 2 (1 seul InstancedMesh, visible uniquement durant l'effondrement) */}
+        <instancedMesh
+          ref={debrisRef}
+          args={[SHARED_DEBRIS_GEO, debrisMaterial, DEBRIS_COUNT]}
+          visible={false}
+          frustumCulled={false}
+          raycast={noopRaycast}
+          name="room2-collapse-debris"
+        />
+
+        {/* Trou Noir monumental Salle 2 [0, 2.4, -21] (1 seul mesh shader GLSL Gargantua, 0 draw call au repos) */}
+        <mesh
+          ref={blackHoleMeshRef}
+          position={[BLACK_HOLE_POS.x, BLACK_HOLE_POS.y, BLACK_HOLE_POS.z]}
+          visible={false}
+          frustumCulled={false}
+          renderOrder={5}
+          raycast={noopRaycast}
+          name="room2-blackhole-singularity"
+        >
+          <planeGeometry args={[6.4, 6.4]} />
+          <blackHoleMaterial
+            ref={blackHoleMatRef}
+            transparent
+            depthWrite={false}
+            side={THREE.DoubleSide}
+            toneMapped={false}
+          />
+        </mesh>
+
+        {/* Monolithe sculptural sombre dans la Salle 2 / Sanctuaire */}
         <group
-          position={[0, 0, -13.3]}
+          position={[0, 0, MONOLITH_Z]}
           name="synthesis-monolith"
           onClick={(event) => {
             const st = useArchiveStore.getState()
@@ -1231,7 +1485,7 @@ export function MuseumRoom() {
               uOpacity={0.92}
             />
           </mesh>
-          <pointLight position={[0, 2.2, 1.2]} intensity={9} distance={10} color="#7ce8b8" />
+          <pointLight ref={room2LightRef} position={[0, 3.2, 3.2]} intensity={10} distance={22} color="#7ce8b8" />
         </group>
 
         {/* Éclairage dynamique 2046 (atrium solaire) <-> 2026 (nuit cyber-archive) */}

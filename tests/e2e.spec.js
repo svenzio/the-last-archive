@@ -81,6 +81,9 @@ test.describe('THE LAST ARCHIVE — Parcours critique + Défis FST, myDiL & CGI'
     })
     await expect(page.locator('.cinematic-act-code')).toHaveText('ACTE VI / VI')
     await expect(page.locator('.cinema-intro--wakeup')).toBeVisible()
+    await expect(page.locator('.cinematic-bar__subtitle')).toContainText(
+      '2046 — Vous vous réveillez dans la Salle 1 de The Last Archive',
+    )
     await page.waitForTimeout(420)
     await page.screenshot({ path: 'tests/screenshots/cinema-act6-awakening.png' })
 
@@ -240,6 +243,91 @@ test.describe('THE LAST ARCHIVE — Parcours critique + Défis FST, myDiL & CGI'
       'PORTE NORD DÉVERROUILLÉE — FRANCHISSEZ LE PORTAIL NORD',
     )
 
+    // 3d. SÉQUENCE CATASTROPHE SALLE 2 : EFFONDREMENT -> TROU NOIR -> VORTEX -> RESPAWN EN 2026
+    const collapseTriggered = await page.evaluate(() =>
+      window.__ARCHIVE_STORE__.getState().triggerRoom2Collapse(),
+    )
+    expect(collapseTriggered).toBe(true)
+
+    const blackholeOverlay = page.locator('.blackhole-overlay')
+    await expect(blackholeOverlay).toBeVisible()
+    await expect(blackholeOverlay).toHaveAttribute('data-phase', 'alert')
+    await expect(blackholeOverlay).toContainText('ALERTE CRITIQUE — EFFONDREMENT TEMPOREL DE LA SALLE 2')
+
+    // Phase Trou Noir 3D en Salle 2 (aspiration + 56 débris + Gargantua shader + budget < 96 draw calls)
+    await page.evaluate(() => {
+      window.__ARCHIVE_STORE__.setState({
+        collapseStartedAt: performance.now() - 3350,
+      })
+    })
+    await expect(blackholeOverlay).toHaveAttribute('data-phase', 'blackhole', { timeout: 5_000 })
+    await expect(blackholeOverlay).toContainText('RUPTURE GRAVITATIONNELLE — FUITE IMPOSSIBLE')
+    await page.evaluate(() => {
+      // Cale précisément à mi-phase blackhole (4,6 s) pour une capture représentative sous SwiftShader
+      window.__ARCHIVE_STORE__.setState({
+        collapseStartedAt: performance.now() - 4600,
+      })
+    })
+    await page.waitForTimeout(250)
+    await page.screenshot({ path: 'tests/screenshots/room2-blackhole.png' })
+    const bhStats = await page.evaluate(() => window.__CAMERA_DEBUG__.getRenderStats())
+    expect(bhStats.calls).toBeLessThan(96)
+
+    // Phase Vortex 2D (plongée singularité 2046 -> 2026)
+    await page.evaluate(() => {
+      window.__ARCHIVE_STORE__.setState({
+        collapseStartedAt: performance.now() - 7800,
+      })
+    })
+    await expect(blackholeOverlay).toHaveAttribute('data-phase', 'vortex', { timeout: 5_000 })
+    await page.waitForTimeout(350)
+    await page.screenshot({ path: 'tests/screenshots/blackhole-vortex-2026.png' })
+
+    // Phase Respawn 2026 -> fin automatique -> retour Galerie en ÉPOQUE 2026 + storyCompleted === true
+    await page.evaluate(() => {
+      window.__ARCHIVE_STORE__.setState({
+        collapseStartedAt: performance.now() - 10400,
+      })
+    })
+    await expect(blackholeOverlay).toHaveAttribute('data-phase', 'respawn', { timeout: 5_000 })
+    await expect(blackholeOverlay).toHaveCount(0, { timeout: 8_000 })
+
+    const postRespawn = await page.evaluate(() => {
+      const s = window.__ARCHIVE_STORE__.getState()
+      const cam = window.__CAMERA_DEBUG__.getState()
+      return {
+        eraMode: s.eraMode,
+        storyCompleted: s.storyCompleted,
+        portalUnlocked: s.portalUnlocked,
+        collapsePhase: s.collapsePhase,
+        posZ: cam.pos[2],
+      }
+    })
+    expect(postRespawn.eraMode).toBe('2026')
+    expect(postRespawn.storyCompleted).toBe(true)
+    expect(postRespawn.portalUnlocked).toBe(true)
+    expect(postRespawn.collapsePhase).toBe('idle')
+    expect(postRespawn.posZ).toBeGreaterThan(6.0)
+    await expect(page.locator('.hud-sector')).toContainText('ÉPOQUE 2026')
+    await expect(page.locator('.hud-quest-banner')).toContainText('RETOUR EN 2026 — PARADOXE SURVÉCU')
+    await page.waitForTimeout(450)
+    await page.screenshot({ path: 'tests/screenshots/respawn-2026.png' })
+
+    // Vérifie la réactivité immédiate des contrôles après Respawn 2026 + Chrono-Shift [X]
+    const zAfterRespawn = await page.evaluate(() => window.__CAMERA_DEBUG__.getState().pos[2])
+    await page.keyboard.down('KeyW')
+    try {
+      await expect
+        .poll(() => page.evaluate(() => window.__CAMERA_DEBUG__.getState().pos[2]), {
+          timeout: 6_000,
+        })
+        .toBeLessThan(zAfterRespawn - 0.12)
+    } finally {
+      await page.keyboard.up('KeyW')
+    }
+    await page.keyboard.press('KeyX')
+    await expect(page.locator('.hud-sector')).toContainText('ÉPOQUE 2046')
+
     // 4. DÉFI CGI — CHRONO-BLUFF 2046 (touche C) : manche complète de 3 cartes + Roue du Destin
     await page.keyboard.press('KeyC')
     const casinoDialog = page.locator('dialog.casino-dialog[open]')
@@ -353,13 +441,44 @@ test.describe('THE LAST ARCHIVE — Parcours critique + Défis FST, myDiL & CGI'
     await guideDialog.locator('.archive-close-btn').click()
     await expect(guideDialog).toHaveCount(0)
 
-    // 7. Index -> Hyper-Saut Temporel ("S'y rendre") + Easter Egg 404 -> Retour au musée
+    // 7. Index -> Contrôles de session Jury + Rejeu cinématique + Démo Trou Noir + Hyper-Saut + 404
     await page.keyboard.press('Tab')
     const indexDialog = page.locator('dialog.archive-index-dialog[open]')
     await expect(indexDialog).toBeVisible()
-    await expect(indexDialog.getByRole('button', { name: /Revoir l'intro/i })).toBeVisible()
+    const btnReplayIntro = indexDialog.getByTestId('btn-demo-replay-intro')
+    const btnModeSelect = indexDialog.getByTestId('btn-demo-mode-select')
+    const btnDemoBlackhole = indexDialog.getByTestId('btn-demo-blackhole')
+    await expect(btnReplayIntro).toBeVisible()
+    await expect(btnModeSelect).toBeVisible()
+    await expect(btnDemoBlackhole).toBeVisible()
+    await page.screenshot({ path: 'tests/screenshots/archive-index-demo-controls.png' })
 
-    // Déclenche un Hyper-Saut Temporel vers l'Archive 2 (Vaccins à ARNm)
+    // Rejouer la cinématique depuis l'Index -> .intro-overlay réapparaît -> Space skip immédiat
+    await btnReplayIntro.click()
+    await expect(page.locator('.intro-overlay')).toBeVisible()
+    await expect(page.locator('.cinematic-act-code')).toHaveText('ACTE I / VI')
+    await page.keyboard.press('Space')
+    await expect(page.locator('.intro-overlay')).toHaveCount(0)
+    const resumedAfterReplay = await page.evaluate(() => ({
+      introDone: window.__ARCHIVE_STORE__.getState().introDone,
+      calls: window.__CAMERA_DEBUG__.getRenderStats().calls,
+    }))
+    expect(resumedAfterReplay.introDone).toBe(true)
+    expect(resumedAfterReplay.calls).toBeLessThan(96)
+
+    // Démo Trou Noir forcée (même après storyCompleted) -> placement Salle 2 [-17.5] -> Échap skip
+    await page.keyboard.press('Tab')
+    await expect(indexDialog).toBeVisible()
+    await btnDemoBlackhole.click()
+    await expect(page.locator('.blackhole-overlay')).toBeVisible({ timeout: 4_000 })
+    const demoBhPos = await page.evaluate(() => window.__CAMERA_DEBUG__.getState().pos[2])
+    expect(demoBhPos).toBeLessThan(-15.0)
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.blackhole-overlay')).toHaveCount(0, { timeout: 4_000 })
+
+    // Rouvre l'Index et déclenche un Hyper-Saut Temporel vers l'Archive 2 (Vaccins à ARNm)
+    await page.keyboard.press('Tab')
+    await expect(indexDialog).toBeVisible()
     await indexDialog.locator('.index-warp-btn').nth(1).click()
     const teleportOverlay = page.locator('.teleport-overlay')
     await expect(teleportOverlay).toBeVisible({ timeout: 2_000 })

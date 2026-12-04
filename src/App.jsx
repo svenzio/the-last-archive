@@ -21,6 +21,7 @@ import { TeleportOverlay } from './components/ui/TeleportOverlay'
 import { ChronoShiftOverlay } from './components/ui/ChronoShiftOverlay'
 import { ModeSelectOverlay } from './components/ui/ModeSelectOverlay'
 import { PortalQuizModal } from './components/ui/PortalQuizModal'
+import { BlackHoleOverlay } from './components/ui/BlackHoleOverlay'
 import { EXHIBITS } from './data/exhibitData'
 
 export default function App() {
@@ -65,6 +66,7 @@ export default function App() {
       <FutureForgeModal />
       <TeleportOverlay />
       <ChronoShiftOverlay />
+      <BlackHoleOverlay />
       <NotFoundOverlay />
     </main>
   )

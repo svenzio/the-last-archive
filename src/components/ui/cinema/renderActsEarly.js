@@ -25,11 +25,17 @@ export function renderAct1(ctx, w, h, t) {
   const cx = w * 0.5
   const cy = h * 0.5
 
-  // Caméra organique : plan large baie vitrée pluvieuse sur Lille -> dolly-in intime sur le poste de travail
+  // Travelling avant continu vers le terminal (zoom = 1.0 -> 1.08 autour du centre)
+  const zoom = 1.0 + 0.08 * Math.min(1, t / 9)
   const zoomIn = smoothstep(1.2, 8.8, t)
   const camBreathX = Math.sin(t * 0.62) * 6 + Math.cos(t * 1.12) * 2.5
   const camBreathY = Math.cos(t * 0.52) * 4.5
-  const dollyScale = lerp(1.0, 1.16, zoomIn)
+  const dollyScale = lerp(1.0, 1.1, zoomIn)
+
+  ctx.save()
+  ctx.translate(cx, cy)
+  ctx.scale(zoom, zoom)
+  ctx.translate(-cx, -cy)
 
   // 1. ARRIÈRE-PLAN ATMOSPHÉRIQUE : Crépuscule pluvieux sur Lille vu par la grande baie vitrée du labo
   const skyGrad = ctx.createLinearGradient(0, 0, 0, h)
@@ -310,11 +316,15 @@ export function renderAct1(ctx, w, h, t) {
   ctx.fillStyle = '#f0fdff'
   ctx.fillText(typed, left + 14, curY)
 
-  if (Math.floor(t * 5.2) % 2 === 0 || typeFrac < 1) {
-    const tw = ctx.measureText(typed).width
-    ctx.fillStyle = tension > 0.35 ? '#fbbf24' : '#22d3ee'
-    ctx.fillRect(left + 18 + tw, curY - promptSize * 0.5, 8, promptSize)
-  }
+  // Pulsation organique douce du curseur terminal (0.5 + 0.5 * Math.sin(t * 7))
+  const cursorPulse = 0.5 + 0.5 * Math.sin(t * 7)
+  const tw = ctx.measureText(typed).width
+  const cursorAlpha = (typeFrac < 1 ? 0.52 + cursorPulse * 0.48 : 0.18 + cursorPulse * 0.82).toFixed(3)
+  ctx.fillStyle =
+    tension > 0.35
+      ? `rgba(251, 191, 36, ${cursorAlpha})`
+      : `rgba(34, 211, 238, ${cursorAlpha})`
+  ctx.fillRect(left + 18 + tw, curY - promptSize * 0.5, 8, promptSize)
 
   if (t >= 5.7) {
     curY += lineH * 1.2
@@ -341,6 +351,19 @@ export function renderAct1(ctx, w, h, t) {
   ctx.fillStyle = glassSheen
   ctx.fillRect(left, top, monW, monH)
 
+  ctx.restore()
+
+  // Reflet fantôme subtil des lignes de code cyan projeté sur la vitre pluvieuse (opacité 0.08–0.14)
+  ctx.save()
+  const glassReflAlpha = 0.08 + 0.06 * (0.5 + 0.5 * Math.sin(t * 2.2))
+  ctx.font = '500 10px "IBM Plex Mono", monospace'
+  ctx.fillStyle = `rgba(56, 224, 255, ${glassReflAlpha.toFixed(3)})`
+  ctx.textAlign = 'left'
+  for (let i = 0; i < ACT1_IDE_LINES.length; i += 1) {
+    const ry = h * 0.24 + i * 20 + camBreathY * 1.15
+    ctx.fillText(ACT1_IDE_LINES[i], w * 0.032 + camBreathX * 1.1, ry)
+    ctx.fillRect(w * 0.855 + camBreathX * 1.1, ry - 4, w * (0.065 + (i % 3) * 0.022), 2.5)
+  }
   ctx.restore()
 
   // 3. PREMIER PLAN DYNAMIQUE : Gouttes et coulures d'eau réalistes sur la vitre + poussières lumineuses
@@ -399,6 +422,7 @@ export function renderAct1(ctx, w, h, t) {
   if (tension > 0.45) {
     drawAnamorphicFlare(ctx, cx, cy, Math.min(w, h) * 0.26, (tension - 0.45) * 0.55, 'cyan')
   }
+  ctx.restore()
   drawCinemaVignette(ctx, w, h, 0.54)
 }
 
@@ -406,6 +430,7 @@ export function renderAct1(ctx, w, h, t) {
 
 export function renderAct2(ctx, w, h, t) {
   const lt = t - 9.0 // 0 -> 8.0 s
+  const localT = clamp(lt / 8.0, 0, 1)
   const cx = w * 0.5
   const cy = h * 0.5
   const maxR = Math.hypot(cx, cy)
@@ -414,8 +439,8 @@ export function renderAct2(ctx, w, h, t) {
   const crackProg = smoothstep(1.6, 5.0, lt)
   const wormholeProg = smoothstep(4.4, 8.0, lt)
 
-  // Camera shake physique croissant
-  const shakeAmp = (0.3 + surge * 0.8 + wormholeProg * 0.85) * Math.min(w, h) * 0.013
+  // Camera shake progressif (amp = localT^2 * 7) synchronisé à cinema-braam.mp3
+  const shakeAmp = 0.8 + localT * localT * 7 + wormholeProg * 3.5
   const shakeX = Math.sin(t * 63.0) * shakeAmp + Math.cos(t * 107.0) * shakeAmp * 0.42
   const shakeY = Math.cos(t * 71.0) * shakeAmp + Math.sin(t * 91.0) * shakeAmp * 0.4
 
@@ -494,37 +519,51 @@ export function renderAct2(ctx, w, h, t) {
     ctx.restore()
   }
 
-  // 56 jetons de code lumineux en 3D projetée jaillissant hors de l'écran vers la caméra
+  // 56 jetons de code lumineux en 3D projetée aspirés en spirale courbée vers le vortex central
   ctx.save()
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
+  const suctionCurve = localT * localT
   for (let i = 0; i < CODE_3D_TOKENS.length; i += 1) {
     const tk = CODE_3D_TOKENS[i]
     const zRaw = tk.zStart - lt * tk.speed * (1.0 + wormholeProg * 1.4)
     const z = ((zRaw % 1.8) + 1.8) % 1.8 + 0.14
     const invZ = 0.72 / z
-    const px = tk.x0 * w * invZ
-    const py = tk.y0 * h * invZ
+    const baseX = tk.x0 * w * invZ
+    const baseY = tk.y0 * h * invZ
+    const swirlAng = suctionCurve * (1.15 + Math.abs(tk.spin) * 0.75) * (tk.spin >= 0 ? 1 : -1)
+    const cosS = Math.cos(swirlAng)
+    const sinS = Math.sin(swirlAng)
+    const pullRadial = 1 - suctionCurve * 0.46
+    const px = (baseX * cosS - baseY * sinS) * pullRadial
+    const py = (baseX * sinS + baseY * cosS) * pullRadial
     if (Math.abs(px) > w * 0.62 || Math.abs(py) > h * 0.62) continue
 
     const alpha = clamp((1.65 - z) * 0.78 * smoothstep(0.14, 0.36, z), 0, 0.94)
     const fontSize = clamp(Math.floor(11 * invZ), 9, 26)
 
-    ctx.save()
-    ctx.translate(px, py)
-    ctx.rotate(tk.spin * (1.2 - z) * 0.24)
+    // Traînée radiale incurvée vers le vortex central (courbure gravitationnelle accrue au fil de localT)
     ctx.strokeStyle =
       tk.accent === 'amber'
-        ? `rgba(251, 191, 36, ${(alpha * 0.34).toFixed(3)})`
+        ? `rgba(251, 191, 36, ${(alpha * (0.34 + suctionCurve * 0.32)).toFixed(3)})`
         : tk.accent === 'mint'
-          ? `rgba(124, 232, 184, ${(alpha * 0.34).toFixed(3)})`
-          : `rgba(56, 224, 255, ${(alpha * 0.38).toFixed(3)})`
-    ctx.lineWidth = 1.1
+          ? `rgba(124, 232, 184, ${(alpha * (0.34 + suctionCurve * 0.32)).toFixed(3)})`
+          : `rgba(56, 224, 255, ${(alpha * (0.38 + suctionCurve * 0.34)).toFixed(3)})`
+    ctx.lineWidth = 1.1 + suctionCurve * 0.85
+    const tailFactor = 0.16 + suctionCurve * 0.42
+    const endX = px * (1 - tailFactor)
+    const endY = py * (1 - tailFactor)
+    const bend = (0.14 + suctionCurve * 0.28) * (tk.spin >= 0 ? 1 : -1)
+    const ctrlX = (px + endX) * 0.5 - (py - endY) * bend
+    const ctrlY = (py + endY) * 0.5 + (px - endX) * bend
     ctx.beginPath()
-    ctx.moveTo(0, 0)
-    ctx.lineTo(-px * 0.14, -py * 0.14)
+    ctx.moveTo(px, py)
+    ctx.quadraticCurveTo(ctrlX, ctrlY, endX, endY)
     ctx.stroke()
 
+    ctx.save()
+    ctx.translate(px, py)
+    ctx.rotate(tk.spin * (1.2 - z) * 0.24 + swirlAng * 0.35)
     ctx.font = `600 ${fontSize}px "IBM Plex Mono", monospace`
     ctx.fillStyle =
       tk.accent === 'amber'
@@ -956,7 +995,7 @@ export function renderAct3(ctx, w, h, t) {
   ctx.fillRect(0, 0, w, h)
 
   const speedMult = 0.85 + 2.5 * smoothstep(0.04, 0.86, u)
-  const bankRoll = Math.sin(lt * 0.72) * 0.1
+  const bankRoll = Math.sin(t * 1.35) * 0.032
 
   ctx.save()
   ctx.translate(cx + Math.sin(lt * 1.4) * 8, cy + Math.cos(lt * 1.1) * 5)
@@ -984,14 +1023,15 @@ export function renderAct3(ctx, w, h, t) {
     ctx.stroke()
   }
 
-  // 220 étoiles/traînées hyper-vitesse en 3 couches de parallaxe
+  // 220 étoiles/traînées hyper-vitesse en 3 couches de parallaxe (allongement proportionnel à la distance au centre)
   ctx.lineCap = 'round'
   for (let i = 0; i < CORRIDOR_STARS.length; i += 1) {
     const s = CORRIDOR_STARS[i]
     const tierSpeed = s.tier === 0 ? 0.45 : s.tier === 1 ? 0.85 : 1.35
     const depth = (s.phase + lt * s.speed * 0.5 * tierSpeed * speedMult) % 1
     const rOuter = (0.035 + depth * depth * 1.15) * maxR
-    const streak = (0.02 + depth * 0.17 * tierSpeed * speedMult) * maxR
+    const radialRatio = clamp(rOuter / maxR, 0, 1.2)
+    const streak = (0.018 + (0.085 + radialRatio * radialRatio * 0.25) * depth * tierSpeed * speedMult) * maxR
     const rInner = Math.max(4, rOuter - streak)
     const cosA = Math.cos(s.angle)
     const sinA = Math.sin(s.angle)

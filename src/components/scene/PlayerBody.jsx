@@ -120,13 +120,13 @@ export function PlayerBody({ motionRef, syncRef }) {
   useEffect(() => {
     if (!syncRef) return undefined
 
-    syncRef.current = (threeState, dt) => {
+    syncRef.current = (threeState, dt = 0.016) => {
       const mesh = meshRef.current
       const motion = motionRef.current
-      if (!mesh || !motion) return
+      if (!mesh || !motion || !threeState?.clock) return
 
       const t = threeState.clock.elapsedTime
-      const { hasEntered, isCinematicPlaying, teleportState } = useArchiveStore.getState()
+      const { hasEntered, isCinematicPlaying, teleportState, collapsePhase } = useArchiveStore.getState()
 
       const wakeUpProgress = motion.wakeUpProgress ?? 0
       const isWakeUpView = isCinematicPlaying && wakeUpProgress > 0
@@ -236,20 +236,22 @@ export function PlayerBody({ motionRef, syncRef }) {
 
       const lookDownFade = smoothstep(-1.12, -0.76, pitchNow)
       const wakeHandsFade = isWakeUpView ? smoothstep(0.04, 0.24, wakeUpProgress) : 1
-      const fpsHandsVis = isFpsView && !teleportState ? lookDownFade * wakeHandsFade : 0
+      const hideDuringVortex = collapsePhase === 'vortex' ? 0 : 1
+      const fpsHandsVis = isFpsView && !teleportState ? lookDownFade * wakeHandsFade * hideDuringVortex : 0
 
       // Geste doux main droite vers l'avant lors de l'interaction [E] / clic
       const interactAge = motion.interactAt > 0 ? (performance.now() - motion.interactAt) / 1000 : 99
       const interactPulse = interactAge < 0.46 ? Math.sin((interactAge / 0.46) * Math.PI) : 0
 
-      // Geste tactique du poignet Chrono-Scanner gauche lors d'un CHRONO-SHIFT [X] ou du réveil (Scène 4)
+      // Geste tactique du poignet Chrono-Scanner gauche lors d'un CHRONO-SHIFT [X], du réveil ou du Respawn 2026
       const shiftAge =
         motion.chronoShiftAt > 0 ? (performance.now() - motion.chronoShiftAt) / 1000 : 99
       const shiftPulse = shiftAge >= 0 && shiftAge < 0.56 ? Math.sin((shiftAge / 0.56) * Math.PI) : 0
       const wakeScanPulse = isWakeUpView
         ? smoothstep(0.16, 0.42, wakeUpProgress) * (1 - smoothstep(0.72, 0.96, wakeUpProgress)) * 1.15
         : 0
-      const scannerLift = Math.max(shiftPulse, wakeScanPulse)
+      const respawnPulse = (motion.respawnPulse ?? 0) * 1.15
+      const scannerLift = Math.max(shiftPulse, wakeScanPulse, respawnPulse)
       const is2026 = motion.eraMode === '2026'
 
       // Utilise directement la matrice monde finale déjà mise à jour de la caméra

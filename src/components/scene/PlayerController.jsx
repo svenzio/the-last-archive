@@ -15,6 +15,11 @@ const TELEPORT_PEAK_SEC = 0.55
 const TELEPORT_DURATION_SEC = 1.15
 const CHRONO_SHIFT_FOV_SEC = 0.45
 const CHRONO_SHIFT_PEAK_FOV = 74
+const COLLAPSE_ALERT_END = 3.0
+const COLLAPSE_BLACKHOLE_END = 6.5
+const COLLAPSE_VORTEX_END = 9.5
+const COLLAPSE_TOTAL_SEC = 11.5
+const COLLAPSE_PEAK_FOV = 105
 const PORTAL_COOLDOWN_MS = 3000
 const MOUSE_SENSITIVITY = 0.0022
 const MAX_PITCH = 1.35 // ~±77° : empêche tout retournement / gimbal lock
@@ -24,6 +29,7 @@ const INTERACT_DISTANCE = 10
 // Point de vue architectural d'arrière-plan sur l'écran d'accueil avant d'entrer
 const INTRO_BACKDROP_POS = new THREE.Vector3(0, 4.4, -3.2)
 const INTRO_BACKDROP_LOOK = new THREE.Vector3(0, 1.5, 1.0)
+const BLACK_HOLE_CENTER = new THREE.Vector3(0, 2.4, -21)
 
 // Vecteurs réutilisés hors boucle (zéro allocation par frame)
 const _forward = new THREE.Vector3()
@@ -31,6 +37,7 @@ const _right = new THREE.Vector3()
 const _moveDir = new THREE.Vector3()
 const _raycaster = new THREE.Raycaster()
 const _centerNdc = new THREE.Vector2(0, 0)
+const _bhStartPos = new THREE.Vector3(0, 1.9, -15.8)
 
 function smoothstep(e0, e1, x) {
   const u = THREE.MathUtils.clamp((x - e0) / (e1 - e0), 0, 1)
@@ -49,6 +56,10 @@ export function PlayerController() {
   const pendingTeleportRef = useRef(null)
   const portalCooldownUntilRef = useRef(0)
   const wasInSanctuaryRef = useRef(false)
+  const collapseInitRef = useRef(0)
+  const appliedForcePlacementIdRef = useRef(null)
+  const bhStartCapturedRef = useRef(false)
+  const vortexRespawnedRef = useRef(false)
 
   // Ref partagée avec PlayerBody (60 FPS, zéro setState)
   const playerMotionRef = useRef({
@@ -59,6 +70,7 @@ export function PlayerController() {
     pitch: 0,
     speed: 0,
     wakeUpProgress: 0,
+    respawnPulse: 0,
     interactAt: 0,
     chronoShiftAt: 0,
     eraMode: '2046',
@@ -80,7 +92,10 @@ export function PlayerController() {
 
   const getThree = useThree((state) => state.get)
   const hasEntered = useArchiveStore((state) => state.hasEntered)
+  const introDone = useArchiveStore((state) => state.introDone)
   const isCinematicPlaying = useArchiveStore((state) => state.isCinematicPlaying)
+  const collapsePhase = useArchiveStore((state) => state.collapsePhase)
+  const collapseForcePlacement = useArchiveStore((state) => state.collapseForcePlacement)
   const selectedExhibit = useArchiveStore((state) => state.selectedExhibit)
   const isIndexOpen = useArchiveStore((state) => state.isIndexOpen)
   const isEpilogueOpen = useArchiveStore((state) => state.isEpilogueOpen)
@@ -157,11 +172,13 @@ export function PlayerController() {
     }
   }, [isCinematicPlaying, hasEntered, getThree])
 
-  // Libère le pointeur à l'ouverture d'une modale et réinitialise toujours les touches à l'ouverture comme à la fermeture
+  // Libère le pointeur à l'ouverture d'une modale et réinitialise systématiquement le clavier à chaque transition d'état
   useEffect(() => {
     clearKeys()
     if (
-      (selectedExhibit ||
+      (!introDone ||
+        collapsePhase !== 'idle' ||
+        selectedExhibit ||
         isIndexOpen ||
         isEpilogueOpen ||
         isGuideOpen ||
@@ -177,6 +194,9 @@ export function PlayerController() {
       document.exitPointerLock()
     }
   }, [
+    introDone,
+    isCinematicPlaying,
+    collapsePhase,
     selectedExhibit,
     isIndexOpen,
     isEpilogueOpen,
@@ -189,6 +209,59 @@ export function PlayerController() {
     portalQuizOpen,
     is404Open,
   ])
+
+  // Placement immédiat en Salle 2 sur demande démo Jury (triggerRoom2Collapse(true))
+  useEffect(() => {
+    if (!collapseForcePlacement || appliedForcePlacementIdRef.current === collapseForcePlacement.id) {
+      return
+    }
+    appliedForcePlacementIdRef.current = collapseForcePlacement.id
+    clearKeys()
+    if (document.pointerLockElement) {
+      document.exitPointerLock?.()
+    }
+
+    const [px, py, pz] = collapseForcePlacement.pos
+    const [lx, ly, lz] = collapseForcePlacement.lookAt
+    const dx = lx - px
+    const dy = ly - py
+    const dz = lz - pz
+    const targetYaw = Math.atan2(-dx, -dz)
+    const targetPitch = THREE.MathUtils.clamp(
+      Math.atan2(dy, Math.hypot(dx, dz) || 1),
+      -MAX_PITCH,
+      MAX_PITCH,
+    )
+
+    const body = bodyRef.current
+    if (body) {
+      body.setTranslation({ x: px, y: Math.max(0.95, py - EYE_OFFSET_Y), z: pz }, true)
+      body.setLinvel({ x: 0, y: 0, z: 0 }, true)
+    }
+
+    yawRef.current = targetYaw
+    pitchRef.current = targetPitch
+    wasInSanctuaryRef.current = true
+    _bhStartPos.set(px, py, pz)
+    bhStartCapturedRef.current = true
+
+    const threeState = getThree()
+    const { camera } = threeState
+    camera.rotation.order = 'YXZ'
+    camera.rotation.set(targetPitch, targetYaw, 0)
+    camera.position.set(px, py, pz)
+    camera.fov = DEFAULT_FOV
+    camera.updateProjectionMatrix()
+    camera.updateMatrixWorld()
+
+    playerMotionRef.current.x = px
+    playerMotionRef.current.z = pz
+    playerMotionRef.current.floorY = 0
+    playerMotionRef.current.yaw = targetYaw
+    playerMotionRef.current.pitch = targetPitch
+    playerMotionRef.current.speed = 0
+    bodySyncRef.current?.(threeState, 0.016)
+  }, [collapseForcePlacement, getThree])
 
   // Gère le démarrage (reset touches) et la fin d'un Hyper-Saut (reset touches + fallback position + FOV 60°)
   useEffect(() => {
@@ -272,6 +345,7 @@ export function PlayerController() {
       !state.introDone ||
       state.isCinematicPlaying ||
       Boolean(state.teleportState) ||
+      (state.collapsePhase !== 'idle' && state.collapsePhase !== 'alert') ||
       state.selectedExhibit ||
       state.isIndexOpen ||
       state.isEpilogueOpen ||
@@ -494,6 +568,20 @@ export function PlayerController() {
         return
       }
 
+      // Skip d'urgence de la séquence catastrophe Salle 2 via Échap
+      if (state.collapsePhase !== 'idle') {
+        if (event.code === 'Escape' || event.key === 'Escape') {
+          event.preventDefault()
+          event.stopPropagation()
+          clearKeys()
+          state.completeCollapseRespawn()
+          return
+        }
+        if (state.collapsePhase !== 'alert') {
+          return
+        }
+      }
+
       const target = event.target
       if (
         target instanceof HTMLInputElement ||
@@ -529,7 +617,10 @@ export function PlayerController() {
         }
         keysRef.current[key] = true
       }
-      if (event.code === 'KeyE' || event.key === 'e' || event.key === 'E') {
+      if (
+        state.collapsePhase === 'idle' &&
+        (event.code === 'KeyE' || event.key === 'e' || event.key === 'E')
+      ) {
         playerMotionRef.current.interactAt = performance.now()
         triggerCenterInteract()
       }
@@ -587,6 +678,10 @@ export function PlayerController() {
       portalQuizOpen: quizOpen,
       is404Open: error404Open,
       teleportState: activeTeleport,
+      collapsePhase,
+      collapseStartedAt,
+      gameMode,
+      storyCompleted,
       isComplete: complete,
       portalUnlocked,
       isPointerLocked,
@@ -725,6 +820,196 @@ export function PlayerController() {
       return
     }
 
+    // Phase 2c : Séquence Catastrophe Salle 2 (alert -> blackhole -> vortex -> respawn 2026)
+    if (collapsePhase !== 'idle') {
+      const cSec = Math.max(0, (performance.now() - collapseStartedAt) / 1000)
+
+      // Initialisation unique au démarrage d'une nouvelle catastrophe
+      if (collapseInitRef.current !== collapseStartedAt) {
+        collapseInitRef.current = collapseStartedAt
+        vortexRespawnedRef.current = false
+        if (!state.collapseForcePlacement) {
+          bhStartCapturedRef.current = false
+          const curTr = body.translation()
+          // Si déclenché hors Salle 2 (ex. test direct), place proprement le joueur dans l'axe de la Salle 2 face au Trou Noir
+          if (curTr.z > -11.5) {
+            body.setTranslation({ x: 0, y: 1.15, z: -14.2 }, true)
+            body.setLinvel({ x: 0, y: 0, z: 0 }, true)
+            yawRef.current = 0
+            pitchRef.current = 0.08
+            wasInSanctuaryRef.current = true
+          }
+        }
+      }
+
+      if (collapsePhase === 'alert') {
+        if (cSec >= COLLAPSE_ALERT_END) {
+          const trNow = body.translation()
+          _bhStartPos.set(trNow.x, trNow.y + EYE_OFFSET_Y, trNow.z)
+          bhStartCapturedRef.current = true
+          clearKeys()
+          if (document.pointerLockElement) {
+            document.exitPointerLock?.()
+          }
+          state.setCollapsePhase('blackhole')
+        } else {
+          // Caméra contrôlable + tremblement physique croissant pendant l'alerte (0 -> 3 s)
+          const alertU = THREE.MathUtils.clamp(cSec / COLLAPSE_ALERT_END, 0, 1)
+          const shakeAmp = 0.015 + alertU * 0.055
+          const shakeX = Math.sin(cSec * 47.0) * shakeAmp
+          const shakeY = Math.cos(cSec * 53.0) * shakeAmp * 0.8
+          const rollTremor = Math.sin(cSec * 29.0) * 0.03 * alertU
+
+          _forward.set(-Math.sin(yawRef.current), 0, -Math.cos(yawRef.current))
+          _right.set(Math.cos(yawRef.current), 0, -Math.sin(yawRef.current))
+          _moveDir.set(0, 0, 0)
+          if (keysRef.current.forward) _moveDir.add(_forward)
+          if (keysRef.current.backward) _moveDir.sub(_forward)
+          if (keysRef.current.right) _moveDir.add(_right)
+          if (keysRef.current.left) _moveDir.sub(_right)
+          if (_moveDir.lengthSq() > 0) {
+            _moveDir.normalize().multiplyScalar(MOVE_SPEED * 0.72)
+          }
+          const curVel = body.linvel()
+          body.setLinvel({ x: _moveDir.x, y: curVel.y, z: _moveDir.z }, true)
+
+          const tr = body.translation()
+          camera.rotation.order = 'YXZ'
+          camera.rotation.y = yawRef.current
+          camera.rotation.x = pitchRef.current
+          camera.rotation.z = rollTremor
+          camera.position.set(tr.x + shakeX, tr.y + EYE_OFFSET_Y + shakeY, tr.z)
+
+          playerMotionRef.current.x = tr.x
+          playerMotionRef.current.z = tr.z
+          playerMotionRef.current.floorY = Math.max(0, tr.y - 0.9)
+          playerMotionRef.current.yaw = yawRef.current
+          playerMotionRef.current.pitch = pitchRef.current
+          playerMotionRef.current.speed = _moveDir.length()
+          playerMotionRef.current.respawnPulse = 0
+          flushBodySync()
+          return
+        }
+      }
+
+      if (collapsePhase === 'blackhole') {
+        if (!bhStartCapturedRef.current) {
+          const trNow = body.translation()
+          _bhStartPos.set(trNow.x, trNow.y + EYE_OFFSET_Y, trNow.z)
+          bhStartCapturedRef.current = true
+        }
+        if (cSec >= COLLAPSE_BLACKHOLE_END) {
+          state.setCollapsePhase('vortex')
+        } else {
+          // Aspiration physique vers le Trou Noir [0, 2.4, -21] + roulis dramatique + FOV 60° -> 102°
+          const u = THREE.MathUtils.clamp((cSec - COLLAPSE_ALERT_END) / (COLLAPSE_BLACKHOLE_END - COLLAPSE_ALERT_END), 0, 1)
+          const pull = u * u
+          const shake = (0.032 + u * 0.058)
+          const targetX = THREE.MathUtils.lerp(_bhStartPos.x, 0, pull)
+          const targetY = THREE.MathUtils.lerp(_bhStartPos.y, 2.45, pull)
+          const startZ = Math.min(_bhStartPos.z, -14.2)
+          const endZ = Math.max(-18.5, Math.min(startZ - 0.9, -16.9))
+          const targetZ = THREE.MathUtils.lerp(startZ, endZ, pull)
+
+          body.setLinvel({ x: 0, y: 0, z: 0 }, true)
+          body.setTranslation({ x: targetX, y: Math.max(1.15, targetY - EYE_OFFSET_Y), z: targetZ }, true)
+
+          const dx = BLACK_HOLE_CENTER.x - targetX
+          const dy = BLACK_HOLE_CENTER.y - targetY
+          const dz = BLACK_HOLE_CENTER.z - targetZ
+          const aimYaw = Math.atan2(-dx, -dz)
+          const aimPitch = Math.atan2(dy, Math.hypot(dx, dz) || 1)
+          const roll = Math.sin(u * Math.PI * 0.85) * 0.38 * u + Math.sin(cSec * 38) * 0.03
+
+          camera.rotation.order = 'YXZ'
+          camera.rotation.set(aimPitch, aimYaw, roll)
+          camera.position.set(
+            targetX + Math.sin(cSec * 57) * shake,
+            targetY + Math.cos(cSec * 61) * shake,
+            targetZ,
+          )
+
+          const desiredFov = THREE.MathUtils.lerp(DEFAULT_FOV, COLLAPSE_PEAK_FOV, Math.pow(u, 1.3))
+          if (Math.abs(camera.fov - desiredFov) > 0.05) {
+            camera.fov = desiredFov
+            camera.updateProjectionMatrix()
+          }
+
+          playerMotionRef.current.x = targetX
+          playerMotionRef.current.z = targetZ
+          playerMotionRef.current.floorY = Math.max(0, targetY - EYE_OFFSET_Y - 0.9)
+          playerMotionRef.current.yaw = aimYaw
+          playerMotionRef.current.pitch = aimPitch
+          playerMotionRef.current.speed = 0
+          playerMotionRef.current.respawnPulse = 0
+          flushBodySync()
+          return
+        }
+      }
+
+      if (collapsePhase === 'vortex') {
+        // Pré-positionne silencieusement le joueur au centre sûr de la Galerie pendant l'overlay 2D
+        if (!vortexRespawnedRef.current) {
+          vortexRespawnedRef.current = true
+          body.setTranslation({ x: 0, y: 1.65, z: 8 }, true)
+          body.setLinvel({ x: 0, y: 0, z: 0 }, true)
+          yawRef.current = 0
+          pitchRef.current = 0
+          wasInSanctuaryRef.current = false
+        }
+        body.setLinvel({ x: 0, y: 0, z: 0 }, true)
+        camera.rotation.order = 'YXZ'
+        camera.rotation.set(-0.1, 0, 0)
+        camera.position.set(0, 1.65 + EYE_OFFSET_Y, 8)
+        if (Math.abs(camera.fov - 76) > 0.1) {
+          camera.fov = 76
+          camera.updateProjectionMatrix()
+        }
+        playerMotionRef.current.respawnPulse = 0
+        flushBodySync()
+
+        if (cSec >= COLLAPSE_VORTEX_END) {
+          state.setCollapsePhase('respawn')
+        }
+        return
+      }
+
+      if (collapsePhase === 'respawn') {
+        const ru = THREE.MathUtils.clamp((cSec - COLLAPSE_VORTEX_END) / (COLLAPSE_TOTAL_SEC - COLLAPSE_VORTEX_END), 0, 1)
+        const ease = 1 - Math.pow(1 - ru, 2)
+        const vel = body.linvel()
+        body.setLinvel({ x: 0, y: vel.y, z: 0 }, true)
+        const tr = body.translation()
+
+        const respawnPitch = THREE.MathUtils.lerp(-0.12, 0, ease)
+        camera.rotation.order = 'YXZ'
+        camera.rotation.set(respawnPitch, 0, 0)
+        camera.position.set(tr.x, tr.y + EYE_OFFSET_Y, tr.z)
+
+        const desiredFov = THREE.MathUtils.lerp(76, DEFAULT_FOV, ease)
+        if (Math.abs(camera.fov - desiredFov) > 0.05) {
+          camera.fov = desiredFov
+          camera.updateProjectionMatrix()
+        }
+
+        playerMotionRef.current.x = tr.x
+        playerMotionRef.current.z = tr.z
+        playerMotionRef.current.floorY = Math.max(0, tr.y - 0.9)
+        playerMotionRef.current.yaw = 0
+        playerMotionRef.current.pitch = respawnPitch
+        playerMotionRef.current.speed = 0
+        playerMotionRef.current.eraMode = '2026'
+        playerMotionRef.current.respawnPulse = Math.sin(ru * Math.PI)
+        flushBodySync()
+
+        if (cSec >= COLLAPSE_TOTAL_SEC) {
+          playerMotionRef.current.respawnPulse = 0
+          state.completeCollapseRespawn()
+        }
+        return
+      }
+    }
+
     // Phase 3 : Exploration libre Full-Body FPS (YXZ clampé + head-bobbing subtil)
     camera.rotation.order = 'YXZ'
     camera.rotation.y = yawRef.current
@@ -838,7 +1123,20 @@ export function PlayerController() {
     playerMotionRef.current.speed = horizSpeed
     playerMotionRef.current.chronoShiftAt = state.chronoShiftAt
     playerMotionRef.current.eraMode = state.eraMode
+    playerMotionRef.current.respawnPulse = 0
     flushBodySync()
+
+    // Déclencheur automatique de la séquence catastrophe en Salle 2 (Mode Histoire uniquement, z < -15.5)
+    if (
+      gameMode === 'story' &&
+      !storyCompleted &&
+      portalUnlocked &&
+      collapsePhase === 'idle' &&
+      translation.z < -15.5
+    ) {
+      state.triggerRoom2Collapse()
+      return
+    }
 
     // Déclencheur bidirectionnel du Portail Nord (QCM 80 % réussi ou Mode Visite Libre)
     if (portalUnlocked && Math.abs(translation.x) < 1.75) {
@@ -848,8 +1146,8 @@ export function PlayerController() {
           portalCooldownUntilRef.current = nowMs + PORTAL_COOLDOWN_MS
           wasInSanctuaryRef.current = true
           state.startTeleport({
-            destinationLabel: 'SANCTUAIRE DE SYNTHÈSE 2046',
-            targetPos: [0, 1.15, -11.3],
+            destinationLabel: 'SALLE 2 · SANCTUAIRE DE SYNTHÈSE 2046',
+            targetPos: [0, 1.15, -12.2],
             targetYaw: 0,
           })
           return

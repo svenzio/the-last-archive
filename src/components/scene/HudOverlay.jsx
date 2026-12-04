@@ -10,6 +10,8 @@ export function HudOverlay() {
   const eraMode = useArchiveStore((state) => state.eraMode)
   const gameMode = useArchiveStore((state) => state.gameMode)
   const quizPassed = useArchiveStore((state) => state.quizPassed)
+  const storyCompleted = useArchiveStore((state) => state.storyCompleted)
+  const collapsePhase = useArchiveStore((state) => state.collapsePhase)
   const modeMenuOpen = useArchiveStore((state) => state.modeMenuOpen)
   const portalQuizOpen = useArchiveStore((state) => state.portalQuizOpen)
   const isComplete = useArchiveStore((state) => state.isComplete)
@@ -41,7 +43,13 @@ export function HudOverlay() {
   useEffect(() => {
     const onKeyDown = (event) => {
       const state = useArchiveStore.getState()
-      if (!state.introDone || state.isCinematicPlaying || state.teleportState || state.is404Open) {
+      if (
+        !state.introDone ||
+        state.isCinematicPlaying ||
+        state.teleportState ||
+        state.collapsePhase !== 'idle' ||
+        state.is404Open
+      ) {
         return
       }
       if (event.metaKey || event.ctrlKey || event.altKey) return
@@ -113,6 +121,7 @@ export function HudOverlay() {
     !hasEntered ||
     isCinematicPlaying ||
     teleportState ||
+    collapsePhase !== 'idle' ||
     selectedExhibit ||
     isIndexOpen ||
     isEpilogueOpen ||
@@ -147,9 +156,11 @@ export function HudOverlay() {
   const objectiveText =
     gameMode === 'free'
       ? 'VISITE LIBRE — SALLE 1 & SALLE 2 OUVERTES · CHRONO-SHIFT [X]'
-      : quizPassed
-        ? 'PORTE NORD DÉVERROUILLÉE — FRANCHISSEZ LE PORTAIL NORD'
-        : `OBJECTIF : EXPLOREZ LES ARCHIVES DE 2046 (${discoveredCount}/${totalExhibits}) PUIS PASSEZ LE QCM [Q]`
+      : storyCompleted
+        ? 'RETOUR EN 2026 — PARADOXE SURVÉCU · LES 2 SALLES & LE CHRONO-SHIFT [X] SONT DÉBLOQUÉS'
+        : quizPassed
+          ? 'PORTE NORD DÉVERROUILLÉE — FRANCHISSEZ LE PORTAIL NORD'
+          : `OBJECTIF : EXPLOREZ LES ARCHIVES DE 2046 (${discoveredCount}/${totalExhibits}) PUIS PASSEZ LE QCM [Q]`
 
   return (
     <div className="hud-layer">

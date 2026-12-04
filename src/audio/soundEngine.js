@@ -31,7 +31,10 @@ class ProceduralSoundEngine {
     this.cinematicBusGain = null
     this.cinematicGain = null
     this.cinematicSessionId = 0
+    this.alarmNodes = []
+    this.alarmTimer = null
     this.completeTimer = null
+    this.activeOneShotGains = new Set()
     this.buffers = new Map()
     this.loadingPromises = new Map()
     this.preloaded = false
@@ -93,7 +96,7 @@ class ProceduralSoundEngine {
     if (!ctx || !this.masterGain) return null
     if (!this.cinematicBusGain) {
       this.cinematicBusGain = ctx.createGain()
-      this.cinematicBusGain.gain.setValueAtTime(1.0, ctx.currentTime)
+      this.cinematicBusGain.gain.setValueAtTime(this.muted ? 0.0001 : 1.0, ctx.currentTime)
       this.cinematicBusGain.connect(this.masterGain)
     }
     return this.cinematicBusGain
@@ -125,6 +128,11 @@ class ProceduralSoundEngine {
 
       if (trackCinematic) {
         this.cinematicNodes.push(source, gain)
+      } else {
+        this.activeOneShotGains.add(gain)
+        source.onended = () => {
+          this.activeOneShotGains.delete(gain)
+        }
       }
       return { source, gain }
     } catch {
@@ -280,7 +288,7 @@ class ProceduralSoundEngine {
 
     const now = ctx.currentTime
     bus.gain.cancelScheduledValues(now)
-    bus.gain.setValueAtTime(1.0, now)
+    bus.gain.setValueAtTime(this.muted ? 0.0001 : 1.0, now)
 
     const played = this._playDecodedBuffer('drone', {
       volume: 0.3,
@@ -565,13 +573,52 @@ class ProceduralSoundEngine {
 
   setMuted(muted) {
     this.muted = Boolean(muted)
+    if (this.muted) {
+      this.stopCollapseAlarm()
+    }
     if (!this.ctx || !this.masterGain) return
 
     const now = this.ctx.currentTime
-    const current = this.masterGain.gain.value
-    this.masterGain.gain.cancelScheduledValues(now)
-    this.masterGain.gain.setValueAtTime(current, now)
-    this.masterGain.gain.linearRampToValueAtTime(this.muted ? 0.0 : 1.0, now + 0.18)
+    const rampDur = this.muted ? 0.035 : 0.09
+    const targetMaster = this.muted ? 0.0001 : 1.0
+
+    // Rampe douce sans clic sur le bus principal
+    try {
+      const curMaster = Math.max(0.0001, this.masterGain.gain.value)
+      this.masterGain.gain.cancelScheduledValues(now)
+      this.masterGain.gain.setValueAtTime(curMaster, now)
+      this.masterGain.gain.linearRampToValueAtTime(targetMaster, now + rampDur)
+      if (this.muted) {
+        this.masterGain.gain.setValueAtTime(0.0, now + rampDur + 0.005)
+      }
+    } catch {
+      // Ignore
+    }
+
+    // Coupe / restaure immédiatement le bus cinématique actif
+    if (this.cinematicBusGain) {
+      try {
+        const curBus = Math.max(0.0001, this.cinematicBusGain.gain.value)
+        this.cinematicBusGain.gain.cancelScheduledValues(now)
+        this.cinematicBusGain.gain.setValueAtTime(curBus, now)
+        this.cinematicBusGain.gain.linearRampToValueAtTime(targetMaster, now + rampDur)
+      } catch {
+        // Ignore
+      }
+    }
+
+    // Atténue proprement toute piste ponctuelle en cours si passage en mute
+    if (this.muted && this.activeOneShotGains.size > 0) {
+      this.activeOneShotGains.forEach((gNode) => {
+        try {
+          gNode.gain.cancelScheduledValues(now)
+          gNode.gain.setValueAtTime(Math.max(0.0001, gNode.gain.value), now)
+          gNode.gain.linearRampToValueAtTime(0.0001, now + rampDur)
+        } catch {
+          // Ignore
+        }
+      })
+    }
   }
 
   // Son cinéma Acte I : frappe terminal + surcharge + fissure écran (typing-glitch.mp3)
@@ -607,10 +654,85 @@ class ProceduralSoundEngine {
     })
   }
 
-  // Son cinéma Acte VI : accord cristallin + souffle de réveil à l'ouverture des paupières (awakening-chime.mp3)
+  // Son cinéma Acte VI / Respawn : accord cristallin + souffle de réveil (awakening-chime.mp3)
   playAwakeningChime() {
     this._playCinematicTrack('awakeningChime', { volume: 0.5, fadeIn: 0.25 }, () => {
       this.playOpenArchive()
+    })
+  }
+
+  // Alarme de rupture temporelle Salle 2 (Web Audio API multicouche, arrêt propre via stopCollapseAlarm)
+  playCollapseAlarm() {
+    if (this.muted) return
+    const ctx = this._ensureContext()
+    if (!ctx || !this.masterGain) return
+    this.stopCollapseAlarm()
+
+    const now = ctx.currentTime
+    const bus = ctx.createGain()
+    bus.gain.setValueAtTime(0.0001, now)
+    bus.gain.linearRampToValueAtTime(0.22, now + 0.12)
+    bus.gain.setValueAtTime(0.22, now + 3.2)
+    bus.gain.exponentialRampToValueAtTime(0.0001, now + 3.85)
+    bus.connect(this.masterGain)
+
+    const filter = ctx.createBiquadFilter()
+    filter.type = 'bandpass'
+    filter.frequency.setValueAtTime(640, now)
+    filter.Q.setValueAtTime(2.6, now)
+    filter.connect(bus)
+
+    const nodes = [bus, filter]
+    // 5 impulsions d'alarme grave bitonale façon confinement sci-fi
+    for (let i = 0; i < 5; i += 1) {
+      const t0 = now + i * 0.68
+      const oscA = ctx.createOscillator()
+      const oscB = ctx.createOscillator()
+      const env = ctx.createGain()
+
+      oscA.type = 'sawtooth'
+      oscB.type = 'triangle'
+      oscA.frequency.setValueAtTime(311.13, t0) // Ré#4 tendu
+      oscA.frequency.exponentialRampToValueAtTime(233.08, t0 + 0.42) // Si♭3
+      oscB.frequency.setValueAtTime(155.56, t0)
+      oscB.frequency.exponentialRampToValueAtTime(116.54, t0 + 0.42)
+
+      env.gain.setValueAtTime(0.0001, t0)
+      env.gain.linearRampToValueAtTime(0.5, t0 + 0.04)
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.48)
+
+      oscA.connect(env)
+      oscB.connect(env)
+      env.connect(filter)
+
+      oscA.start(t0)
+      oscB.start(t0)
+      oscA.stop(t0 + 0.5)
+      oscB.stop(t0 + 0.5)
+      nodes.push(oscA, oscB, env)
+    }
+
+    this.alarmNodes = nodes
+    this.alarmTimer = setTimeout(() => {
+      this.stopCollapseAlarm()
+    }, 4000)
+  }
+
+  stopCollapseAlarm() {
+    if (this.alarmTimer) {
+      clearTimeout(this.alarmTimer)
+      this.alarmTimer = null
+    }
+    if (this.alarmNodes.length === 0) return
+    const nodes = this.alarmNodes
+    this.alarmNodes = []
+    nodes.forEach((node) => {
+      try {
+        if (typeof node.stop === 'function') node.stop()
+        if (typeof node.disconnect === 'function') node.disconnect()
+      } catch {
+        // Ignore already stopped
+      }
     })
   }
 

@@ -16,6 +16,7 @@ export function ArchiveIndex() {
   const requestRecenter = useArchiveStore((state) => state.requestRecenter)
   const replayIntro = useArchiveStore((state) => state.replayIntro)
   const openModeMenu = useArchiveStore((state) => state.openModeMenu)
+  const triggerRoom2Collapse = useArchiveStore((state) => state.triggerRoom2Collapse)
   const set404Open = useArchiveStore((state) => state.set404Open)
 
   useEffect(() => {
@@ -68,6 +69,8 @@ export function ArchiveIndex() {
   const handleClose = () => {
     const dialog = dialogRef.current
     if (dialog) {
+      // Ignore un événement 'close' asynchrone issu d'une fermeture programmatique si la modale vient de se rouvrir
+      if (dialog.open) return
       dialog.returnValue = ''
     }
     setIndexOpen(false)
@@ -155,6 +158,44 @@ export function ArchiveIndex() {
             })}
           </ul>
 
+          <section className="index-session-controls" aria-label="Contrôles de session">
+            <div className="index-session-controls__head">
+              <span className="index-session-controls__label">CONTRÔLES DE SESSION</span>
+              <span className="index-session-controls__mode">
+                MODE ACTIF : {gameMode === 'free' ? 'VISITE LIBRE' : 'HISTOIRE'}
+              </span>
+            </div>
+            <div className="index-session-controls__grid">
+              <button
+                type="button"
+                className="index-demo-btn index-demo-btn--cinema"
+                data-testid="btn-demo-replay-intro"
+                onClick={replayIntro}
+              >
+                REJOUER LA CINÉMATIQUE
+              </button>
+              <button
+                type="button"
+                className="index-demo-btn index-demo-btn--mode"
+                data-testid="btn-demo-mode-select"
+                onClick={() => {
+                  setIndexOpen(false)
+                  openModeMenu()
+                }}
+              >
+                CHANGER DE MODE
+              </button>
+              <button
+                type="button"
+                className="index-demo-btn index-demo-btn--blackhole"
+                data-testid="btn-demo-blackhole"
+                onClick={() => triggerRoom2Collapse(true)}
+              >
+                DÉMO TROU NOIR (SALLE 2)
+              </button>
+            </div>
+          </section>
+
           <footer className="archive-sheet__footer index-footer">
             <div className="index-footer__left">
               <button
@@ -163,20 +204,6 @@ export function ArchiveIndex() {
                 onClick={requestRecenter}
               >
                 Se recentrer dans la salle
-              </button>
-              <button
-                type="button"
-                className="index-recenter-btn"
-                onClick={openModeMenu}
-              >
-                Mode : {gameMode === 'free' ? 'Visite libre' : 'Histoire'}
-              </button>
-              <button
-                type="button"
-                className="index-recenter-btn"
-                onClick={replayIntro}
-              >
-                Revoir l&apos;intro
               </button>
               <button
                 type="button"
