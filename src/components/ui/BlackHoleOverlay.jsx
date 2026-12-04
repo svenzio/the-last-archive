@@ -217,8 +217,8 @@ function renderVortexPlunge(ctx, w, h, cSec) {
 
   drawAnamorphicFlare(ctx, cx, cy, Math.min(w, h) * 0.34, 0.68, 'gold')
 
-  // Compteur temporel qui s'effondre en arrière : 2046 -> 2041 -> 2035 -> 2029 -> 2026
-  const revYear = Math.max(2026, Math.round(2046 - Math.pow(clamp(u / 0.86, 0, 1), 1.15) * 20))
+  // Compteur temporel qui s'effondre en arrière : 2046 -> 2036 -> 2026 -> 2016 -> 2006
+  const revYear = Math.max(2006, Math.round(2046 - Math.pow(clamp(u / 0.86, 0, 1), 1.15) * 40))
   const yearSize = Math.max(54, Math.min(132, Math.floor(w * 0.1)))
 
   ctx.save()
@@ -245,7 +245,7 @@ function renderVortexPlunge(ctx, w, h, cSec) {
   ctx.strokeRect(cx - headBoxW * 0.5, headY - headSize * 0.85, headBoxW, headSize * 1.7)
   ctx.font = `600 ${headSize}px "IBM Plex Mono", monospace`
   ctx.fillStyle = '#ffe09c'
-  ctx.fillText('SINGULARITÉ ATTEINTE — PROJECTION -20 ANS', cx, headY)
+  ctx.fillText('SINGULARITÉ ATTEINTE — PROJECTION VERS 2006', cx, headY)
 
   const scaleY = headY + headSize * 1.55
   ctx.fillStyle = 'rgba(6, 4, 14, 0.82)'
@@ -255,10 +255,10 @@ function renderVortexPlunge(ctx, w, h, cSec) {
   ctx.strokeRect(cx - 204, scaleY - 12, 408, 24)
   ctx.font = `500 ${Math.max(11, Math.floor(w * 0.0105))}px "IBM Plex Mono", monospace`
   ctx.fillStyle = '#f3e8ff'
-  ctx.fillText('2046   //   2041   //   2035   //   2029   //   2026', cx, scaleY)
+  ctx.fillText('2046   //   2036   //   2026   //   2016   //   2006', cx, scaleY)
   ctx.restore()
 
-  // Flash blanc/cyan en sortie vers le Respawn 2026 (9.05 -> 9.5 s)
+  // Flash blanc/cyan en sortie vers le Respawn 2006 (9.05 -> 9.5 s)
   if (lt > 2.55) {
     const flash = smoothstep(2.55, 3.0, lt)
     ctx.fillStyle = `rgba(235, 252, 255, ${(flash * 0.98).toFixed(3)})`
@@ -266,12 +266,12 @@ function renderVortexPlunge(ctx, w, h, cSec) {
   }
 }
 
-function renderRespawn2026(ctx, w, h, cSec) {
+function renderRespawn2006(ctx, w, h, cSec) {
   const lt = clamp(cSec - 9.5, 0, 2.0)
   const u = lt / 2.0
   ctx.clearRect(0, 0, w, h)
 
-  // Paupières optiques qui s'ouvrent rapidement sur le musée 2026 nocturne
+  // Paupières optiques qui s'ouvrent rapidement sur le Musée Ancien 2006
   const open = smoothstep(0.18, 1.35, lt)
   if (open < 0.995) {
     const cy = h * 0.5
@@ -403,7 +403,7 @@ export function BlackHoleOverlay() {
       } else if (phase === 'vortex') {
         renderVortexPlunge(ctx, w, h, cSec)
       } else if (phase === 'respawn') {
-        renderRespawn2026(ctx, w, h, cSec)
+        renderRespawn2006(ctx, w, h, cSec)
       }
 
       rafId = requestAnimationFrame(frame)

@@ -152,13 +152,13 @@ export function ModeSelectOverlay() {
                 <h2 className="mode-card__title">MODE VISITE LIBRE — MUSÉE COMPLET</h2>
 
                 <p className="mode-card__desc">
-                  Toutes les salles (Salle 1 + Salle 2) et les deux époques (2046 &amp; 2026) sont
+                  Toutes les salles (Salle 1 + Salle 2) et les deux époques (2046 &amp; 2006) sont
                   immédiatement ouvertes, sans quête ni QCM.
                 </p>
 
                 <ul className="mode-card__chips" aria-hidden="true">
                   <li>SALLE 1 + SALLE 2 OUVERTES</li>
-                  <li>CHRONO-SHIFT 2046 ↔ 2026</li>
+                  <li>CHRONO-SHIFT 2046 ↔ 2006</li>
                   <li>SANS QCM NI VERROU</li>
                 </ul>
 

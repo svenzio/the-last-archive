@@ -45,7 +45,7 @@ const CONTROL_GROUPS = [
       },
       {
         keys: ['X'],
-        desc: 'Chrono-Shift (basculer 2046 ↔ 2026)',
+        desc: 'Chrono-Shift (basculer 2046 ↔ 2006)',
       },
       {
         keys: ['Tab'],
@@ -176,7 +176,7 @@ export function TutorialModal() {
             </h1>
             <p className="archive-sheet__subtitle tutorial-subtitle">
               Toutes les commandes pour explorer la galerie 3D, interagir avec les archives et
-              naviguer entre 2046 et 2026.
+              naviguer entre 2046 et 2006.
             </p>
           </header>
 
