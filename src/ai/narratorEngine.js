@@ -9,6 +9,7 @@ const LANG_MAP = {
   'en-us': 'en-US',
   ar: 'ar-SA',
   'ar-sa': 'ar-SA',
+  has: 'ar-SA',
 }
 
 // Classement explicite de qualité vocale (évite les vieilles voix SAPI robotiques Hortense/Paul)

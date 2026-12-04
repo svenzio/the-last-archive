@@ -5,7 +5,25 @@ import { CapsuleCollider, RigidBody } from '@react-three/rapier'
 import { useArchiveStore } from '../../store/useArchiveStore'
 import { CINEMATIC_TOTAL_DURATION, WAKEUP_START_SEC } from '../../data/cinematicActs'
 import { soundEngine } from '../../audio/soundEngine'
+import { narratorEngine } from '../../ai/narratorEngine'
+import {
+  BLACK_HOLE_Z,
+  COLLAPSE_TRIGGER_Z,
+  GALLERY_LENGTH,
+  HALF_LENGTH,
+  PLAYER_SPAWN_EYE_Y,
+  PLAYER_SPAWN_Y,
+  PLAYER_SPAWN_Z,
+  PORTAL_CROSS_Z,
+  PORTAL_HALF_W,
+  SANCTUARY_ENTER_POS,
+  SANCTUARY_EXIT_POS,
+  WORLD_MAX_ABS_X,
+  WORLD_MAX_Z,
+  WORLD_MIN_Z,
+} from '../../constants/museumLayout'
 import { PlayerBody } from './PlayerBody'
+import { playerPose, renderMetrics } from './playerPoseBridge'
 
 const MOVE_SPEED = 4.6
 const EYE_OFFSET_Y = 0.75
@@ -22,14 +40,17 @@ const COLLAPSE_TOTAL_SEC = 11.5
 const COLLAPSE_PEAK_FOV = 105
 const PORTAL_COOLDOWN_MS = 3000
 const MOUSE_SENSITIVITY = 0.0022
+const DRAG_LOOK_SENSITIVITY = 1.2
+const DRAG_THRESHOLD_PX = 5
+const FOOTSTEP_INTERVAL_SEC = 0.46
 const MAX_PITCH = 1.35 // ~±77° : empêche tout retournement / gimbal lock
 const MAX_POINTER_DELTA = 120 // Ignore les pics aberrants du Pointer Lock Chromium
 const INTERACT_DISTANCE = 10
 
 // Point de vue architectural d'arrière-plan sur l'écran d'accueil avant d'entrer
-const INTRO_BACKDROP_POS = new THREE.Vector3(0, 4.4, -3.2)
-const INTRO_BACKDROP_LOOK = new THREE.Vector3(0, 1.5, 1.0)
-const BLACK_HOLE_CENTER = new THREE.Vector3(0, 2.4, -21)
+const INTRO_BACKDROP_POS = new THREE.Vector3(0, 5.8, -5.0)
+const INTRO_BACKDROP_LOOK = new THREE.Vector3(0, 2.2, 2.0)
+const BLACK_HOLE_CENTER = new THREE.Vector3(0, 2.4, BLACK_HOLE_Z)
 
 // Vecteurs réutilisés hors boucle (zéro allocation par frame)
 const _forward = new THREE.Vector3()
@@ -37,7 +58,7 @@ const _right = new THREE.Vector3()
 const _moveDir = new THREE.Vector3()
 const _raycaster = new THREE.Raycaster()
 const _centerNdc = new THREE.Vector2(0, 0)
-const _bhStartPos = new THREE.Vector3(0, 1.9, -15.8)
+const _bhStartPos = new THREE.Vector3(0, 1.9, COLLAPSE_TRIGGER_Z)
 
 function smoothstep(e0, e1, x) {
   const u = THREE.MathUtils.clamp((x - e0) / (e1 - e0), 0, 1)
@@ -65,7 +86,7 @@ export function PlayerController() {
   const playerMotionRef = useRef({
     x: 0,
     floorY: 0,
-    z: 8.2,
+    z: PLAYER_SPAWN_Z,
     yaw: 0,
     pitch: 0,
     speed: 0,
@@ -104,6 +125,7 @@ export function PlayerController() {
   const isCasinoOpen = useArchiveStore((state) => state.isCasinoOpen)
   const isLasergameOpen = useArchiveStore((state) => state.isLasergameOpen)
   const isForgeOpen = useArchiveStore((state) => state.isForgeOpen)
+  const greenSkillOpen = useArchiveStore((state) => state.greenSkillOpen)
   const modeMenuOpen = useArchiveStore((state) => state.modeMenuOpen)
   const portalQuizOpen = useArchiveStore((state) => state.portalQuizOpen)
   const tutorialOpen = useArchiveStore((state) => state.tutorialOpen)
@@ -113,10 +135,15 @@ export function PlayerController() {
   const teleportState = useArchiveStore((state) => state.teleportState)
   const recenterNonce = useArchiveStore((state) => state.recenterNonce)
 
-  // Force l'ordre de rotation Euler YXZ pour une caméra FPS sans gimbal lock
+  // Force l'ordre de rotation Euler YXZ + active la couche 1 + expose gl pour le moniteur Éco-Tech [G]
   useEffect(() => {
-    const { camera } = getThree()
+    const { camera, gl } = getThree()
     camera.rotation.order = 'YXZ'
+    camera.layers.enable(1)
+    renderMetrics.gl = gl
+    return () => {
+      if (renderMetrics.gl === gl) renderMetrics.gl = null
+    }
   }, [getThree])
 
   // Positionne la caméra haut sous la verrière étoilée (FOV 74°) avant d'entrer
@@ -147,11 +174,11 @@ export function PlayerController() {
         const tr = body.translation()
         camera.position.set(tr.x, tr.y + EYE_OFFSET_Y, tr.z)
       } else {
-        camera.position.set(0, 1.65, 8.2)
+        camera.position.set(0, PLAYER_SPAWN_EYE_Y, PLAYER_SPAWN_Z)
       }
 
       playerMotionRef.current.x = 0
-      playerMotionRef.current.z = 8.2
+      playerMotionRef.current.z = PLAYER_SPAWN_Z
       playerMotionRef.current.yaw = 0
       playerMotionRef.current.pitch = -0.14
       playerMotionRef.current.speed = 0
@@ -171,20 +198,21 @@ export function PlayerController() {
         const tr = body.translation()
         camera.position.set(tr.x, tr.y + EYE_OFFSET_Y, tr.z)
       } else {
-        camera.position.set(0, 1.65, 8.2)
+        camera.position.set(0, PLAYER_SPAWN_EYE_Y, PLAYER_SPAWN_Z)
       }
       camera.updateMatrixWorld()
     }
   }, [isCinematicPlaying, hasEntered, getThree])
 
-  // Libère le pointeur à l'ouverture d'une modale et réinitialise systématiquement le clavier à chaque transition d'état
+  // Libère le pointeur à l'ouverture d'une modale 2D (les hologrammes 3D 2046 laissent la vue 3D libre !)
+  const isRetro2DModalOpen = Boolean(selectedExhibit && selectedExhibit.era === '2006')
   useEffect(() => {
     clearKeys()
     if (
       (!introDone ||
         collapsePhase !== 'idle' ||
         ending2006Open ||
-        selectedExhibit ||
+        isRetro2DModalOpen ||
         isIndexOpen ||
         isEpilogueOpen ||
         isGuideOpen ||
@@ -192,6 +220,7 @@ export function PlayerController() {
         isCasinoOpen ||
         isLasergameOpen ||
         isForgeOpen ||
+        greenSkillOpen ||
         modeMenuOpen ||
         portalQuizOpen ||
         tutorialOpen ||
@@ -207,7 +236,7 @@ export function PlayerController() {
     collapsePhase,
     ending2006Open,
     relief2026Open,
-    selectedExhibit,
+    isRetro2DModalOpen,
     isIndexOpen,
     isEpilogueOpen,
     isGuideOpen,
@@ -215,6 +244,7 @@ export function PlayerController() {
     isCasinoOpen,
     isLasergameOpen,
     isForgeOpen,
+    greenSkillOpen,
     modeMenuOpen,
     portalQuizOpen,
     tutorialOpen,
@@ -293,7 +323,7 @@ export function PlayerController() {
       }
       yawRef.current = pending.targetYaw
       pitchRef.current = 0
-      wasInSanctuaryRef.current = tz < -10.0
+      wasInSanctuaryRef.current = tz < -HALF_LENGTH
       const { camera } = getThree()
       camera.rotation.order = 'YXZ'
       camera.rotation.set(0, pending.targetYaw, 0)
@@ -318,7 +348,7 @@ export function PlayerController() {
     const { camera } = getThree()
     const body = bodyRef.current
     if (body) {
-      body.setTranslation({ x: 0, y: 1.15, z: 8.2 }, true)
+      body.setTranslation({ x: 0, y: PLAYER_SPAWN_Y, z: PLAYER_SPAWN_Z }, true)
       body.setLinvel({ x: 0, y: 0, z: 0 }, true)
     }
     yawRef.current = 0
@@ -331,7 +361,7 @@ export function PlayerController() {
       camera.rotation.set(0, 0, 0)
       camera.fov = DEFAULT_FOV
       camera.updateProjectionMatrix()
-      camera.position.set(0, 1.65, 8.2)
+      camera.position.set(0, PLAYER_SPAWN_EYE_Y, PLAYER_SPAWN_Z)
       camera.updateMatrixWorld()
     }
   }, [recenterNonce, getThree])
@@ -357,7 +387,7 @@ export function PlayerController() {
       state.isCinematicPlaying ||
       Boolean(state.teleportState) ||
       (state.collapsePhase !== 'idle' && state.collapsePhase !== 'alert') ||
-      state.selectedExhibit ||
+      Boolean(state.selectedExhibit && state.selectedExhibit.era === '2006') ||
       state.isIndexOpen ||
       state.isEpilogueOpen ||
       state.isGuideOpen ||
@@ -365,6 +395,7 @@ export function PlayerController() {
       state.isCasinoOpen ||
       state.isLasergameOpen ||
       state.isForgeOpen ||
+      state.greenSkillOpen ||
       state.modeMenuOpen ||
       state.portalQuizOpen ||
       state.tutorialOpen ||
@@ -373,8 +404,20 @@ export function PlayerController() {
 
     let isDragging = false
     let dragMoved = false
+    let dragDist = 0
+    let activePointerId = null
     let lastClientX = 0
     let lastClientY = 0
+    let suppressNextClickUntil = 0
+
+    const endDrag = () => {
+      if (isDragging && dragMoved) {
+        suppressNextClickUntil = performance.now() + 180
+      }
+      isDragging = false
+      activePointerId = null
+      container?.classList.remove('is-dragging-view')
+    }
 
     const onContainerPointerDown = (event) => {
       if (event.button !== 0) return
@@ -382,12 +425,24 @@ export function PlayerController() {
       if (isOverlayBlocking(useArchiveStore.getState())) return
       isDragging = true
       dragMoved = false
+      dragDist = 0
+      activePointerId = event.pointerId ?? null
       lastClientX = event.clientX
       lastClientY = event.clientY
     }
 
+    // Bloque en capture uniquement le clic synthétique issu d'un vrai glisser (>= 5 px) pour ne jamais ouvrir un stand par accident
+    const onContainerClickCapture = (event) => {
+      if (dragMoved || performance.now() < suppressNextClickUntil) {
+        dragMoved = false
+        suppressNextClickUntil = 0
+        event.stopPropagation()
+        event.preventDefault()
+      }
+    }
+
     const onContainerClick = () => {
-      if (dragMoved) {
+      if (dragMoved || performance.now() < suppressNextClickUntil) {
         dragMoved = false
         return
       }
@@ -404,9 +459,9 @@ export function PlayerController() {
       }
     }
 
-    const onMouseMove = (event) => {
+    const onPointerMove = (event) => {
       if (isOverlayBlocking(useArchiveStore.getState())) {
-        isDragging = false
+        endDrag()
         return
       }
       if (document.pointerLockElement) {
@@ -414,19 +469,30 @@ export function PlayerController() {
         return
       }
       if (isDragging) {
+        if (activePointerId !== null && event.pointerId != null && event.pointerId !== activePointerId) {
+          return
+        }
+        if (typeof event.buttons === 'number' && (event.buttons & 1) === 0) {
+          endDrag()
+          return
+        }
         const dx = event.clientX - lastClientX
         const dy = event.clientY - lastClientY
         lastClientX = event.clientX
         lastClientY = event.clientY
-        if (Math.abs(dx) > 1 || Math.abs(dy) > 1) {
-          dragMoved = true
-          applyLookDelta(dx * 1.15, dy * 1.15)
+        dragDist += Math.hypot(dx, dy)
+        if (dragDist >= DRAG_THRESHOLD_PX) {
+          if (!dragMoved) {
+            dragMoved = true
+            container?.classList.add('is-dragging-view')
+          }
+          applyLookDelta(dx * DRAG_LOOK_SENSITIVITY, dy * DRAG_LOOK_SENSITIVITY)
         }
       }
     }
 
-    const onWindowMouseUp = () => {
-      isDragging = false
+    const onWindowPointerUp = () => {
+      endDrag()
     }
 
     const onPointerLockChange = () => {
@@ -464,32 +530,75 @@ export function PlayerController() {
         getSceneMetrics: () => {
           const { scene } = getThree()
           const visitorsGroup = scene.getObjectByName('museum-visitors-3d')
+          const adjVisitorsGroup = scene.getObjectByName('adjacent-museum-visitors-3d')
+          const monumentsGroup = scene.getObjectByName('grand-museum-monuments')
+          const adjMonumentsGroup = scene.getObjectByName('adjacent-museum-monuments')
+          const playerBodyGroup = scene.getObjectByName('archivist-player-body')
           const retroGroup = scene.getObjectByName('retro-exhibits-2006')
+          const holo3D = scene.getObjectByName('exhibit-holo-3d-display')
+          const northPreview = scene.getObjectByName('north-portal-era-preview')
+          const exteriorWorld = scene.getObjectByName('museum-exterior-world')
           const cones = scene.getObjectByName('instanced-projection-cones')
           const rings = scene.getObjectByName('instanced-architectural-rings')
           return {
             hasVisitors: Boolean(visitorsGroup && visitorsGroup.visible),
             visitorMeshCount: visitorsGroup ? visitorsGroup.children.length : 0,
+            visitorStyle: visitorsGroup?.userData?.visitorStyle ?? null,
+            adjacentVisitorStyle: adjVisitorsGroup?.userData?.visitorStyle ?? null,
+            hasAdjacentVisitors: Boolean(adjVisitorsGroup && adjVisitorsGroup.visible && northPreview?.visible),
+            hasGrandMonuments: Boolean(monumentsGroup && monumentsGroup.visible),
+            monumentEra: monumentsGroup?.userData?.monumentEra ?? null,
+            hasAdjacentMonuments: Boolean(adjMonumentsGroup && adjMonumentsGroup.visible && northPreview?.visible),
+            playerBodyStyle: playerBodyGroup?.userData?.playerBodyStyle ?? null,
+            hasActiveHolo3D: Boolean(holo3D && holo3D.visible),
+            holo3DExhibitId: holo3D?.userData?.holoExhibitId ?? null,
+            hasNorthPortalPreview: Boolean(northPreview && northPreview.visible),
+            hasExteriorWorld: Boolean(exteriorWorld && exteriorWorld.visible),
+            exteriorEra: exteriorWorld?.userData?.exteriorEra ?? null,
             hasRetroExhibits: Boolean(retroGroup && retroGroup.visible),
             sciFiConesVisible: Boolean(cones && cones.visible),
             sciFiRingsVisible: Boolean(rings && rings.visible),
           }
         },
+        setDebugPose: (px, py, pz, targetYaw, targetPitch = 0) => {
+          const { camera } = getThree()
+          const body = bodyRef.current
+          if (body) {
+            body.setTranslation({ x: px, y: Math.max(0.95, py - EYE_OFFSET_Y), z: pz }, true)
+            body.setLinvel({ x: 0, y: 0, z: 0 }, true)
+          }
+          yawRef.current = targetYaw
+          pitchRef.current = THREE.MathUtils.clamp(targetPitch, -MAX_PITCH, MAX_PITCH)
+          camera.rotation.order = 'YXZ'
+          camera.position.set(px, py, pz)
+          camera.rotation.set(pitchRef.current, yawRef.current, 0)
+          camera.updateMatrixWorld()
+          playerPose.x = px
+          playerPose.z = pz
+          playerPose.yaw = yawRef.current
+        },
         applyLookDelta,
       }
     }
 
-    container?.addEventListener('mousedown', onContainerPointerDown)
+    container?.addEventListener('pointerdown', onContainerPointerDown)
+    container?.addEventListener('click', onContainerClickCapture, true)
     container?.addEventListener('click', onContainerClick)
-    document.addEventListener('mousemove', onMouseMove)
-    window.addEventListener('mouseup', onWindowMouseUp)
+    document.addEventListener('pointermove', onPointerMove)
+    window.addEventListener('pointerup', onWindowPointerUp)
+    window.addEventListener('pointercancel', onWindowPointerUp)
+    window.addEventListener('blur', onWindowPointerUp)
     document.addEventListener('pointerlockchange', onPointerLockChange)
 
     return () => {
-      container?.removeEventListener('mousedown', onContainerPointerDown)
+      container?.classList.remove('is-dragging-view')
+      container?.removeEventListener('pointerdown', onContainerPointerDown)
+      container?.removeEventListener('click', onContainerClickCapture, true)
       container?.removeEventListener('click', onContainerClick)
-      document.removeEventListener('mousemove', onMouseMove)
-      window.removeEventListener('mouseup', onWindowMouseUp)
+      document.removeEventListener('pointermove', onPointerMove)
+      window.removeEventListener('pointerup', onWindowPointerUp)
+      window.removeEventListener('pointercancel', onWindowPointerUp)
+      window.removeEventListener('blur', onWindowPointerUp)
       document.removeEventListener('pointerlockchange', onPointerLockChange)
       if (import.meta.env.DEV && typeof window !== 'undefined') {
         delete window.__CAMERA_DEBUG__
@@ -531,7 +640,7 @@ export function PlayerController() {
         !state.introDone ||
         state.isCinematicPlaying ||
         Boolean(state.teleportState) ||
-        state.selectedExhibit ||
+        Boolean(state.selectedExhibit && state.selectedExhibit.era === '2006') ||
         state.isIndexOpen ||
         state.isEpilogueOpen ||
         state.isGuideOpen ||
@@ -588,9 +697,9 @@ export function PlayerController() {
           state.openEpilogue()
         }
       } else if (!state.portalUnlocked && state.gameMode === 'story' && bodyRef.current) {
-        // Proximité directe devant le Portail Nord verrouillé en Mode Histoire -> ouvre le QCM
+        // Proximité directe devant la Grande Arche Nord verrouillée en Mode Histoire -> ouvre le QCM
         const tr = bodyRef.current.translation()
-        if (tr.z < -7.2 && Math.abs(tr.x) < 2.8) {
+        if (tr.z < -HALF_LENGTH + 3.2 && Math.abs(tr.x) < PORTAL_HALF_W + 1.2) {
           state.openPortalQuiz()
         }
       }
@@ -638,11 +747,23 @@ export function PlayerController() {
         return
       }
 
+      // Ferme l'hologramme 3D projeté au-dessus d'un modèle 2046 avec Échap
+      if (
+        (event.code === 'Escape' || event.key === 'Escape') &&
+        state.selectedExhibit &&
+        state.selectedExhibit.era !== '2006'
+      ) {
+        event.preventDefault()
+        narratorEngine.stop()
+        state.clearSelectedExhibit()
+        return
+      }
+
       if (
         !state.introDone ||
         Boolean(state.teleportState) ||
         state.ending2006Open ||
-        state.selectedExhibit ||
+        Boolean(state.selectedExhibit && state.selectedExhibit.era === '2006') ||
         state.isIndexOpen ||
         state.isEpilogueOpen ||
         state.isGuideOpen ||
@@ -713,9 +834,27 @@ export function PlayerController() {
   }, [getThree])
 
   useFrame((threeState, delta) => {
-    const { camera, scene } = threeState
+    const { camera, scene, gl } = threeState
     const body = bodyRef.current
     const state = useArchiveStore.getState()
+
+    // Télémétrie live pour le badge éco-conception [G] (0 allocation, 0 setState dans useFrame)
+    const liveCalls = gl.info.render.calls
+    if (liveCalls > 0) {
+      renderMetrics.calls = liveCalls
+    }
+    renderMetrics.frameCount += 1
+    const frameNow = performance.now()
+    if (renderMetrics.lastSampleAt === 0) {
+      renderMetrics.lastSampleAt = frameNow
+    } else if (frameNow - renderMetrics.lastSampleAt >= 250) {
+      renderMetrics.fps = Math.max(
+        1,
+        Math.round((renderMetrics.frameCount * 1000) / (frameNow - renderMetrics.lastSampleAt)),
+      )
+      renderMetrics.frameCount = 0
+      renderMetrics.lastSampleAt = frameNow
+    }
     const {
       hasEntered: entered,
       isCinematicPlaying: cinematic,
@@ -727,6 +866,7 @@ export function PlayerController() {
       isCasinoOpen: casinoOpen,
       isLasergameOpen: lasergameOpen,
       isForgeOpen: forgeOpen,
+      greenSkillOpen: greenOpen,
       modeMenuOpen: modeOpen,
       portalQuizOpen: quizOpen,
       tutorialOpen: helpOpen,
@@ -753,6 +893,7 @@ export function PlayerController() {
 
     // Phase 1 : Écran d'intro
     if (!entered) {
+      soundEngine.setGalleryAmbience(false, state.eraMode)
       if (body) {
         const vel = body.linvel()
         body.setLinvel({ x: 0, y: vel.y, z: 0 }, true)
@@ -763,6 +904,7 @@ export function PlayerController() {
 
     // Phase 2 : Intro 3D temps réel (28 s) — Temps 1-4 gérés par BedroomIntro3D, Temps 5 (24->28 s) réveil dans Salle 1
     if (cinematic) {
+      soundEngine.setGalleryAmbience(false, state.eraMode)
       if (body) {
         const vel = body.linvel()
         body.setLinvel({ x: 0, y: vel.y, z: 0 }, true)
@@ -785,8 +927,8 @@ export function PlayerController() {
 
       const tr = body ? body.translation() : null
       const camX = tr ? tr.x : 0
-      const camY = tr ? tr.y + EYE_OFFSET_Y : 1.65
-      const camZ = tr ? tr.z : 8.2
+      const camY = tr ? tr.y + EYE_OFFSET_Y : PLAYER_SPAWN_EYE_Y
+      const camZ = tr ? tr.z : PLAYER_SPAWN_Z
 
       // Redressement organique de la tête et mise au point FOV pendant l'ouverture des paupières en Salle 1 (24 -> 28 s)
       const settle = smoothstep(0.06, 0.88, wakeUpProgress)
@@ -864,7 +1006,7 @@ export function PlayerController() {
         body.setLinvel({ x: 0, y: 0, z: 0 }, true)
         yawRef.current = activeTeleport.targetYaw
         pitchRef.current = 0
-        wasInSanctuaryRef.current = tz < -10.0
+        wasInSanctuaryRef.current = tz < -HALF_LENGTH
       }
 
       const tr = body.translation()
@@ -886,6 +1028,7 @@ export function PlayerController() {
 
     // Phase 2c : Séquence Catastrophe Salle 2 (alert -> blackhole -> vortex -> respawn 2026)
     if (collapsePhase !== 'idle') {
+      soundEngine.setGalleryAmbience(false, state.eraMode)
       const cSec = Math.max(0, (performance.now() - collapseStartedAt) / 1000)
 
       // Initialisation unique au démarrage d'une nouvelle catastrophe
@@ -896,8 +1039,8 @@ export function PlayerController() {
           bhStartCapturedRef.current = false
           const curTr = body.translation()
           // Si déclenché hors Salle 2 (ex. test direct), place proprement le joueur dans l'axe de la Salle 2 face au Trou Noir
-          if (curTr.z > -11.5) {
-            body.setTranslation({ x: 0, y: 1.15, z: -14.2 }, true)
+          if (curTr.z > -HALF_LENGTH - 1.5) {
+            body.setTranslation({ x: 0, y: 1.15, z: -HALF_LENGTH - 4.2 }, true)
             body.setLinvel({ x: 0, y: 0, z: 0 }, true)
             yawRef.current = 0
             pitchRef.current = 0.08
@@ -971,8 +1114,8 @@ export function PlayerController() {
           const shake = (0.032 + u * 0.058)
           const targetX = THREE.MathUtils.lerp(_bhStartPos.x, 0, pull)
           const targetY = THREE.MathUtils.lerp(_bhStartPos.y, 2.45, pull)
-          const startZ = Math.min(_bhStartPos.z, -14.2)
-          const endZ = Math.max(-18.5, Math.min(startZ - 0.9, -16.9))
+          const startZ = Math.min(_bhStartPos.z, -HALF_LENGTH - 4.2)
+          const endZ = Math.max(BLACK_HOLE_Z + 2.5, Math.min(startZ - 0.9, BLACK_HOLE_Z + 4.1))
           const targetZ = THREE.MathUtils.lerp(startZ, endZ, pull)
 
           body.setLinvel({ x: 0, y: 0, z: 0 }, true)
@@ -1012,10 +1155,10 @@ export function PlayerController() {
       }
 
       if (collapsePhase === 'vortex') {
-        // Pré-positionne silencieusement le joueur au centre sûr de la Galerie pendant l'overlay 2D
+        // Pré-positionne silencieusement le joueur au centre sûr de la Grande Nef pendant l'overlay 2D
         if (!vortexRespawnedRef.current) {
           vortexRespawnedRef.current = true
-          body.setTranslation({ x: 0, y: 1.65, z: 8 }, true)
+          body.setTranslation({ x: 0, y: 1.65, z: PLAYER_SPAWN_Z }, true)
           body.setLinvel({ x: 0, y: 0, z: 0 }, true)
           yawRef.current = 0
           pitchRef.current = 0
@@ -1024,7 +1167,7 @@ export function PlayerController() {
         body.setLinvel({ x: 0, y: 0, z: 0 }, true)
         camera.rotation.order = 'YXZ'
         camera.rotation.set(-0.1, 0, 0)
-        camera.position.set(0, 1.65 + EYE_OFFSET_Y, 8)
+        camera.position.set(0, 1.65 + EYE_OFFSET_Y, PLAYER_SPAWN_Z)
         if (Math.abs(camera.fov - 76) > 0.1) {
           camera.fov = 76
           camera.updateProjectionMatrix()
@@ -1082,21 +1225,21 @@ export function PlayerController() {
 
     const translation = body.translation()
 
-    // Sécurité physique anti-chute / anti-hors-limites -> retour immédiat au centre sûr [0, 1.65, 8]
+    // Sécurité physique anti-chute / anti-hors-limites (Grande Nef + Salle 2 + Grande Esplanade Sud)
     if (
       translation.y < -1.5 ||
-      Math.abs(translation.x) > 18 ||
-      translation.z > 16 ||
-      translation.z < -30
+      Math.abs(translation.x) > WORLD_MAX_ABS_X ||
+      translation.z > WORLD_MAX_Z ||
+      translation.z < WORLD_MIN_Z
     ) {
-      body.setTranslation({ x: 0, y: 1.65, z: 8 }, true)
+      body.setTranslation({ x: 0, y: 1.65, z: PLAYER_SPAWN_Z }, true)
       body.setLinvel({ x: 0, y: 0, z: 0 }, true)
       yawRef.current = 0
       pitchRef.current = 0
-      camera.position.set(0, 1.65 + EYE_OFFSET_Y, 8)
+      camera.position.set(0, 1.65 + EYE_OFFSET_Y, PLAYER_SPAWN_Z)
       camera.rotation.set(0, 0, 0)
       playerMotionRef.current.x = 0
-      playerMotionRef.current.z = 8
+      playerMotionRef.current.z = PLAYER_SPAWN_Z
       playerMotionRef.current.floorY = 0
       playerMotionRef.current.yaw = 0
       playerMotionRef.current.pitch = 0
@@ -1106,7 +1249,7 @@ export function PlayerController() {
     }
 
     const isBlocked =
-      modalOpen ||
+      Boolean(modalOpen && modalOpen.era === '2006') ||
       indexOpen ||
       epilogueOpen ||
       guideOpen ||
@@ -1114,6 +1257,7 @@ export function PlayerController() {
       casinoOpen ||
       lasergameOpen ||
       forgeOpen ||
+      greenOpen ||
       modeOpen ||
       quizOpen ||
       helpOpen ||
@@ -1145,16 +1289,26 @@ export function PlayerController() {
     if (keysRef.current.right) _moveDir.add(_right)
     if (keysRef.current.left) _moveDir.sub(_right)
 
+    const currentVel = body.linvel()
     let horizSpeed = 0
     if (_moveDir.lengthSq() > 0) {
       _moveDir.normalize().multiplyScalar(MOVE_SPEED)
       horizSpeed = MOVE_SPEED
+      const actualSpeed = Math.hypot(currentVel.x, currentVel.z)
       bobPhaseRef.current += dt * 9.5
       bobAmountRef.current = THREE.MathUtils.damp(bobAmountRef.current, 1, 7, dt)
-      footstepTimerRef.current += dt
-      if (footstepTimerRef.current >= 0.48) {
-        footstepTimerRef.current = 0
-        soundEngine.playFootstep()
+      if (actualSpeed > 0.4) {
+        footstepTimerRef.current += dt
+        if (footstepTimerRef.current >= FOOTSTEP_INTERVAL_SEC) {
+          footstepTimerRef.current = 0
+          const stepSurface =
+            translation.z > HALF_LENGTH
+              ? 'exterior'
+              : state.eraMode === '2006'
+                ? 'wood'
+                : 'marble'
+          soundEngine.playFootstep(stepSurface)
+        }
       }
       body.wakeUp?.()
     } else {
@@ -1162,7 +1316,6 @@ export function PlayerController() {
       footstepTimerRef.current = 0.34
     }
 
-    const currentVel = body.linvel()
     body.setLinvel({ x: _moveDir.x, y: currentVel.y, z: _moveDir.z }, true)
 
     // Impulsion FOV rapide (0,45 s) lors d'un CHRONO-SHIFT 2026 <-> 2046
@@ -1180,7 +1333,10 @@ export function PlayerController() {
     const headBobY = Math.sin(bobPhaseRef.current) * 0.024 * bobAmountRef.current
     camera.position.set(translation.x, translation.y + EYE_OFFSET_Y + headBobY, translation.z)
 
-    // Alimente PlayerBody puis synchronise ses matrices SUR la matrice monde finale de camera (zéro saccade)
+    // Alimente PlayerBody + pont boussole temps réel (0 setState, 0 allocation)
+    playerPose.x = translation.x
+    playerPose.z = translation.z
+    playerPose.yaw = yawRef.current
     playerMotionRef.current.x = translation.x
     playerMotionRef.current.z = translation.z
     playerMotionRef.current.floorY = Math.max(0, translation.y - 0.9)
@@ -1192,39 +1348,68 @@ export function PlayerController() {
     playerMotionRef.current.respawnPulse = 0
     flushBodySync()
 
-    // Déclencheur automatique de la séquence catastrophe en Salle 2 (Mode Histoire en 2046 uniquement, z < -15.5)
+    // Ambiance intérieure de galerie (atrium 2046 / murmure feutré 2006) qui s'estompe dès la sortie à l'extérieur (z > HALF_LENGTH)
+    const isInsideGallery = translation.z <= HALF_LENGTH
+    soundEngine.setGalleryAmbience(isInsideGallery, state.eraMode)
+    soundEngine.setExteriorAmbience(!isInsideGallery, state.eraMode)
+
+    // Déclencheur automatique de la séquence catastrophe en Salle 2 (Mode Histoire en 2046 uniquement)
     if (
       gameMode === 'story' &&
       state.eraMode === '2046' &&
       !storyCompleted &&
       portalUnlocked &&
       collapsePhase === 'idle' &&
-      translation.z < -15.5
+      translation.z < COLLAPSE_TRIGGER_Z
     ) {
       state.triggerRoom2Collapse()
       return
     }
 
-    // Déclencheur bidirectionnel du Portail Nord (QCM 80 % réussi ou Mode Visite Libre)
-    if (portalUnlocked && Math.abs(translation.x) < 1.75) {
+    // PORTAIL TEMPOREL DIRECT NON-EUCLIDIEN (Mode Libre ou Histoire terminée) :
+    // En franchissant le seuil Nord (z < -17.35), translation exacte ΔZ = +GALLERY_LENGTH (+34.0 m) sans flash, sans coupure !
+    const isDirectPortalActive = gameMode === 'free' || storyCompleted
+    if (isDirectPortalActive && collapsePhase === 'idle' && Math.abs(translation.x) < PORTAL_HALF_W + 0.3) {
+      const nowMs = performance.now()
+      if (translation.z < PORTAL_CROSS_Z && nowMs >= portalCooldownUntilRef.current) {
+        portalCooldownUntilRef.current = nowMs + 700
+        wasInSanctuaryRef.current = false
+        const nextEra = state.crossTemporalPortal()
+        if (nextEra) {
+          const nextX = THREE.MathUtils.clamp(translation.x, -(PORTAL_HALF_W - 0.15), PORTAL_HALF_W - 0.15)
+          const nextY = translation.y
+          const nextZ = translation.z + GALLERY_LENGTH
+          body.setTranslation({ x: nextX, y: nextY, z: nextZ }, true)
+          camera.position.set(nextX, nextY + EYE_OFFSET_Y + headBobY, nextZ)
+          playerPose.x = nextX
+          playerPose.z = nextZ
+          playerMotionRef.current.x = nextX
+          playerMotionRef.current.z = nextZ
+          playerMotionRef.current.eraMode = nextEra
+          flushBodySync()
+          return
+        }
+      }
+    } else if (portalUnlocked && Math.abs(translation.x) < PORTAL_HALF_W) {
+      // Déclencheur Salle 2 en Mode Histoire avant la fin
       const nowMs = performance.now()
       if (nowMs >= portalCooldownUntilRef.current) {
-        if (!wasInSanctuaryRef.current && translation.z < -9.55) {
+        if (!wasInSanctuaryRef.current && translation.z < -HALF_LENGTH + 0.45) {
           portalCooldownUntilRef.current = nowMs + PORTAL_COOLDOWN_MS
           wasInSanctuaryRef.current = true
           state.startTeleport({
             destinationLabel: 'SALLE 2 · SANCTUAIRE DE SYNTHÈSE 2046',
-            targetPos: [0, 1.15, -12.2],
+            targetPos: SANCTUARY_ENTER_POS,
             targetYaw: 0,
           })
           return
         }
-        if (wasInSanctuaryRef.current && translation.z > -10.35) {
+        if (wasInSanctuaryRef.current && translation.z > PORTAL_CROSS_Z) {
           portalCooldownUntilRef.current = nowMs + PORTAL_COOLDOWN_MS
           wasInSanctuaryRef.current = false
           state.startTeleport({
-            destinationLabel: 'GALERIE PRINCIPALE · 2006–2046',
-            targetPos: [0, 1.15, -7.8],
+            destinationLabel: 'GRANDE NEF · 2006–2046',
+            targetPos: SANCTUARY_EXIT_POS,
             targetYaw: Math.PI,
           })
           return
@@ -1271,7 +1456,7 @@ export function PlayerController() {
         type="dynamic"
         colliders={false}
         mass={1}
-        position={[0, 1.15, 8.2]}
+        position={[0, PLAYER_SPAWN_Y, PLAYER_SPAWN_Z]}
         enabledRotations={[false, false, false]}
         linearDamping={4}
         name="player-capsule"

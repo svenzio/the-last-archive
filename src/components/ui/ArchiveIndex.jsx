@@ -23,6 +23,9 @@ export function ArchiveIndex() {
   const triggerRoom2Collapse = useArchiveStore((state) => state.triggerRoom2Collapse)
   const triggerEnding2006 = useArchiveStore((state) => state.triggerEnding2006)
   const set404Open = useArchiveStore((state) => state.set404Open)
+  const techOverlayOpen = useArchiveStore((state) => state.techOverlayOpen)
+  const toggleTechOverlay = useArchiveStore((state) => state.toggleTechOverlay)
+  const openJuryChallenge = useArchiveStore((state) => state.openJuryChallenge)
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -209,6 +212,59 @@ export function ArchiveIndex() {
             </div>
           </section>
 
+          <section
+            className="index-jury-challenges"
+            aria-label="Accès direct défis Jury"
+            data-testid="index-jury-bar"
+          >
+            <div className="index-session-controls__head">
+              <span className="index-session-controls__label">ACCÈS DIRECT DÉFIS (JURY)</span>
+              <span className="index-session-controls__mode">1 CLIC · 0 € · HORS LIGNE</span>
+            </div>
+            <div className="jury-bar__pills">
+              <button
+                type="button"
+                className="jury-pill jury-pill--gold"
+                data-testid="index-pill-casino"
+                onClick={() => openJuryChallenge('casino')}
+              >
+                CASINO IA (CGI)
+              </button>
+              <button
+                type="button"
+                className="jury-pill jury-pill--cyan"
+                data-testid="index-pill-frugal"
+                onClick={() => openJuryChallenge('frugal')}
+              >
+                IA FRUGALE (FST-UN)
+              </button>
+              <button
+                type="button"
+                className="jury-pill jury-pill--mint"
+                data-testid="index-pill-greenskill"
+                onClick={() => openJuryChallenge('greenskill')}
+              >
+                GREENSKILL (SALVIA)
+              </button>
+              <button
+                type="button"
+                className="jury-pill jury-pill--blue"
+                data-testid="index-pill-iot"
+                onClick={() => openJuryChallenge('iot')}
+              >
+                JUMEAU IoT (EPSI)
+              </button>
+              <button
+                type="button"
+                className="jury-pill jury-pill--violet"
+                data-testid="index-pill-laser"
+                onClick={() => openJuryChallenge('laser')}
+              >
+                DÉDALE LASER
+              </button>
+            </div>
+          </section>
+
           <footer className="archive-sheet__footer index-footer">
             <div className="index-footer__left">
               <button
@@ -217,6 +273,15 @@ export function ArchiveIndex() {
                 onClick={requestRecenter}
               >
                 Se recentrer dans la salle
+              </button>
+              <button
+                type="button"
+                className="index-secret-btn"
+                data-testid="btn-toggle-tech-overlay"
+                aria-pressed={techOverlayOpen}
+                onClick={toggleTechOverlay}
+              >
+                Moniteur Éco-Tech [G] : {techOverlayOpen ? 'ON' : 'OFF'}
               </button>
               <button
                 type="button"

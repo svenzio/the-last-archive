@@ -17,7 +17,9 @@ const SHARED_GEOS = {
   octahedron: new THREE.OctahedronGeometry(0.56, 0),
 }
 
-export function ExhibitStand({ exhibit }) {
+const noopRaycast = () => null
+
+export function ExhibitStand({ exhibit, eraOverride = null, zOffset = 0, interactive = true }) {
   const artifactGroupRef = useRef(null)
   const primaryMatRef = useRef(null)
 
@@ -27,7 +29,8 @@ export function ExhibitStand({ exhibit }) {
   const bedroomIntroActive = useArchiveStore((state) => state.bedroomIntroActive)
   const eraMode = useArchiveStore((state) => state.eraMode)
 
-  const isFutureVisible = !bedroomIntroActive && eraMode !== '2006'
+  const effectiveEra = eraOverride ?? eraMode
+  const isFutureVisible = !bedroomIntroActive && effectiveEra !== '2006'
 
   const userData = useMemo(() => ({ exhibitData: exhibit }), [exhibit])
   const colorObj = useMemo(
@@ -47,7 +50,8 @@ export function ExhibitStand({ exhibit }) {
 
   useFrame((state, delta) => {
     const storeState = useArchiveStore.getState()
-    if (storeState.bedroomIntroActive || storeState.eraMode === '2006') return
+    const activeEra = eraOverride ?? storeState.eraMode
+    if (storeState.bedroomIntroActive || activeEra === '2006') return
     const elapsed = state.clock.elapsedTime
     const discoveredCount = storeState.discoveredIds.length
     const stability = Math.min(1, 0.2 + discoveredCount * 0.1)
@@ -66,7 +70,7 @@ export function ExhibitStand({ exhibit }) {
     }
   })
 
-  if (eraMode === '2006') return null
+  if (effectiveEra === '2006') return null
 
   const geo = SHARED_GEOS[exhibit.shape] || SHARED_GEOS.octahedron
   const isWireframe = exhibit.shape === 'wireframeSphere'
@@ -89,12 +93,16 @@ export function ExhibitStand({ exhibit }) {
     setHoveredExhibit(null)
   }
 
+  const standPos = [exhibit.position[0], exhibit.position[1], exhibit.position[2] + zOffset]
+
   return (
-    <group position={exhibit.position} name={`exhibit-stand-${exhibit.id}`}>
-      {/* Collision physique fixe du socle 2046 */}
-      <RigidBody type="fixed" colliders={false} name={`plinth-collider-${exhibit.id}`}>
-        <CylinderCollider args={[0.65, 1.18]} position={[0, 0.65, 0]} />
-      </RigidBody>
+    <group position={standPos} name={`${interactive ? 'exhibit-stand' : 'adjacent-exhibit-stand'}-${exhibit.id}`}>
+      {/* Collision physique fixe du socle 2046 (uniquement dans la salle active) */}
+      {interactive && (
+        <RigidBody type="fixed" colliders={false} name={`plinth-collider-${exhibit.id}`}>
+          <CylinderCollider args={[0.65, 1.18]} position={[0, 0.65, 0]} />
+        </RigidBody>
+      )}
 
       {/* Artefact holographique 2046 (1 seul draw call par stand, cartels unifiés dans CartelAtlasLayer) */}
       <group visible={isFutureVisible}>
@@ -106,12 +114,16 @@ export function ExhibitStand({ exhibit }) {
         >
           <group
             position={[0, 1.92, 0]}
-            onClick={handleClick}
-            onPointerOver={handlePointerOver}
-            onPointerOut={handlePointerOut}
+            onClick={interactive ? handleClick : undefined}
+            onPointerOver={interactive ? handlePointerOver : undefined}
+            onPointerOut={interactive ? handlePointerOut : undefined}
           >
             <group ref={artifactGroupRef} name={`artifact-${exhibit.id}`}>
-              <mesh geometry={geo} userData={userData}>
+              <mesh
+                geometry={geo}
+                userData={interactive ? userData : undefined}
+                raycast={interactive ? undefined : noopRaycast}
+              >
                 <hologramMaterial
                   ref={primaryMatRef}
                   transparent

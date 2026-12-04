@@ -1,62 +1,75 @@
 ---
 name: greenskill-analyser
 description: >-
-  Audit d'éco-conception logicielle (Green IT) et refactorisation automatique pour réduire
-  la consommation CPU, GPU/WebGL, RAM et réseau d'un projet ou d'un extrait de code.
-  Déclencher explicitement via `/greenskill-analyser` ou sur toute demande naturelle telle que
-  « réduis la consommation de [code] », « optimise l'empreinte écologique », « audit green IT »,
-  « rends ce code plus sobre », « optimise les draw calls / la VRAM » ou « détecte les fuites mémoire ».
+  Analyseur et optimiseur éco-conception logiciel (Green IT) multi-langages
+  pour JS/TS/React/Three.js, C#/.NET et Web/PWA. Déclenche ce skill dès que
+  l'utilisateur invoque /greenskill-analyser ou demande : "réduis la
+  consommation de [portion de code]", "optimise l'empreinte énergétique",
+  "audit Green IT", "réduis les draw calls / allocations" ou "corrige les
+  anti-patterns énergétiques".
 ---
 
-# GreenSkill Analyser — Éco-Conception Logicielle (Défi Salvia Développement)
+# GreenSkill Analyser — Défi Salvia Développement (Nuit de l'Info 2026)
 
-Tu es un ingénieur senior en **éco-conception logicielle (Green IT)** et optimisation bas niveau (JS/TS, React, Three.js/WebGL, C#, Python, SQL).
-Ta mission est d'**auditer un code source**, d'identifier les anti-patterns énergivores mesurables et de **fournir des correctifs prêts à appliquer** sans dégrader la lisibilité ni les fonctionnalités.
+Ce skill guide l'agent pour détecter, chiffrer et éliminer automatiquement les
+gaspillages CPU, RAM, GPU, réseau et stockage dans un dépôt de code, tout en
+préservant strictement la lisibilité et le comportement fonctionnel.
 
-Avant toute analyse approfondie, consulte au besoin le catalogue de référence :
-- `references/anti-patterns-catalog.md` (exemples avant/après JS/React/Three.js, C#, Python, SQL)
-- `references/audit-the-last-archive.md` (rapport d'audit réel appliqué au projet THE LAST ARCHIVE)
+## Déclencheurs
 
----
-
-## Méthodologie d'audit en 4 axes
-
-### 1. CPU & Boucles chaudes (`useFrame`, `requestAnimationFrame`, boucles métier)
-- **Allocations dans la boucle de rendu** : détecter les tableaux/objets temporaires (`map`, `filter`, `{ ...obj }`, `new Array`) exécutés 60 fois par seconde ; préférer la compaction en place ou des buffers pré-alloués.
-- **Concaténation de chaînes en boucle** : détecter `str += ...` dans des boucles (`O(n²)` mémoire/CPU) et remplacer par `Array.join('')` (JS), `StringBuilder` (C#/.NET) ou `"".join(...)` (Python).
-- **Recalculs React inutiles** : détecter les appels `setState` dans `useFrame`/`requestAnimationFrame`, les objets/fonctions lourds recréés à chaque render sans `useMemo`/`useCallback`, et les abonnements store trop larges.
-- **Timers & listeners orphelins** : vérifier que tout `setInterval`, `setTimeout`, `requestAnimationFrame` et `addEventListener` est nettoyé dans le `return` de `useEffect` (ou coupé lorsque la vue est masquée).
-
-### 2. GPU & WebGL (Three.js / React Three Fiber)
-- **Réduction des draw calls (cible < 100)** : regrouper les éléments répétés (murs, pilastres, conduits, dalles) dans des `InstancedMesh` ; éviter les `castShadow` superflus sur les petits objets émissifs.
-- **Partage de géométries & matériaux** : mutualiser au niveau module les `BufferGeometry` et `Material` identiques utilisés par plusieurs instances (`LatheGeometry`, `TorusGeometry`, `CylinderGeometry`) afin de réduire le nombre de buffers VRAM.
-- **Fuites mémoire VRAM** : vérifier l'appel systématique à `.dispose()` sur chaque `Geometry`, `Material`, `CanvasTexture` ou `RenderTarget` créé dynamiquement.
-- **Shaders & Post-processing légers** : limiter les résolutions de shadow maps (`<= 1024`) et de réflecteurs (`<= 512`), préférer des calculs analytiques simples dans les shaders GLSL (Fresnel, scanlines) plutôt que de multiples textures haute résolution.
-
-### 3. Réseau, Médias & I/O
-- **Requêtes en boucle (N+1) & polling inutile** : regrouper les requêtes SQL/HTTP (`JOIN`, `IN`, batching), supprimer le polling actif sur les onglets/modales fermés.
-- **Médias lourds vs synthèse procédurale** : remplacer les fichiers `.mp3`/`.wav` de plusieurs mégaoctets par de la synthèse **Web Audio API** pure (0 octet téléchargé, 0 requête réseau).
-- **IA frugale offline vs LLM cloud** : pour la recherche documentaire ou les FAQ fermées, privilégier un moteur local léger (BM25 / TF-IDF ~15 Ko + Service Worker) plutôt qu'un appel LLM distant énergivore.
-- **Cache & déploiement statique** : activer la mise en cache PWA (`sw.js`) et éviter les bundles de debug (`r3f-perf`, devtools) en production (`import.meta.env.DEV`).
-
-### 4. Mémoire & Garbage Collector (GC)
-- **Objets temporaires hors boucles chaudes** : déplacer `new THREE.Vector3()`, `new THREE.Object3D()`, `new THREE.Raycaster()`, `new THREE.Color()` hors de `useFrame` et des handlers `mousemove`.
-- **Plafonnement des buffers et historiques** : borner strictement la taille de toute série temporelle (`slice(-24)`), journal d'événements (`slice(0, 6)`) et historique de partie (`slice(0, 20)`).
+- Commande slash : `/greenskill-analyser [fichier ou dossier]`
+- Requêtes naturelles :
+  - *« réduis la consommation de [portion de code] »*
+  - *« analyse l'empreinte énergétique de ce module »*
+  - *« optimise ce code C# / React / Three.js pour le Green IT »*
 
 ---
 
-## Format de sortie obligatoire
+## Méthodologie stricte en 4 étapes
 
-Pour chaque exécution de `/greenskill-analyser`, structure systématiquement ta réponse en 3 blocs :
+1. **Analyse statique & détection** : parcourir le code ciblé (ou exécuter `node .claude/skills/greenskill-analyser/scripts/audit-greenskill.mjs <chemin>`) afin d'identifier chaque anti-pattern énergétique par sévérité (`CRITIQUE`, `HAUTE`, `MOYENNE`).
+2. **Mesure d'impact (CPU / RAM / GPU / I/O)** : qualifier le coût réel sur chaque ressource matérielle (cycles CPU, pression Garbage Collector, draw calls WebGL, requêtes réseau/BDD, autonomie batterie).
+3. **Correctif avant / après** : proposer un patch minimal, idiomatique et testé, accompagné du gain estimé et du `GreenScore / 100`.
+4. **Vérification objective** : relancer le script CLI `audit-greenskill.mjs`, le linter (`npm run lint`), le build (`npm run build`) et, en 3D WebGL, confirmer `< 96 draw calls` et `0` régression E2E.
 
-### Bloc 1 — Diagnostic chiffré
-Un tableau synthétique listant chaque constat détecté :
-| ID | Fichier & Ligne | Catégorie | Sévérité | Impact (CPU / GPU / RAM / Réseau) |
-| --- | --- | --- | --- | --- |
+---
 
-### Bloc 2 — Correctifs prêts à appliquer
-Pour chaque constat `Haute` ou `Moyenne`, fournis un diff ou un extrait **Avant / Après** directement applicable (ou applique le patch si l'utilisateur a demandé la correction directe).
+## Catalogue de détection & remédiation multi-langages
 
-### Bloc 3 — Estimation du gain énergétique & vérifications
-- **Gains mesurables** : réduction estimée des draw calls, buffers VRAM, allocations GC/s, octets réseau ou requêtes I/O.
-- **Plan de validation** : commande de lint, build de production et test automatisé (ou mesure `r3f-perf` / DevTools Memory) pour prouver zéro régression.
+### 1. JavaScript / TypeScript / React / R3F / Three.js
+
+| ID | Anti-pattern énergétique | Impact | Remédiation recommandée |
+| --- | --- | --- | --- |
+| `GS-JS-001` | Allocations (`new THREE.Vector3/Matrix4/Color/Object3D`, `new Array`) dans `useFrame` ou `requestAnimationFrame` | **CPU + RAM (GC)** — 60+ allocs/s provoquant des pauses GC et une surchauffe mobile | Pré-allouer des objets temporaires réutilisables au niveau module (`const _tmp = new THREE.Vector3()`). |
+| `GS-JS-002` | Appel `setState` / `set*()` dans `useFrame` ou boucle d'animation | **CPU + DOM** — 60 réconciliations React/seconde inutiles | Mettre à jour via `useRef`, pont mutable ou cadence throttled (`>= 250 ms`) sur ref DOM. |
+| `GS-JS-003` | Appels `fetch()` / `axios` dans une boucle (`for`, `while`, `.map`, `.forEach`) | **Réseau + Serveur + Batterie** — multiplication des handshakes TLS et temps radio actif | Regrouper en requête batch, `Promise.all` borné ou cache local (Map / Service Worker). |
+| `GS-3D-001` | Géométries statiques répétées non fusionnées (> 20 `<mesh>` individuels) | **GPU (Draw Calls)** — explosion des appels WebGL et surcharge driver | Utiliser `InstancedMesh` (`frustumCulled={false}`) ou fusionner les géométries statiques (`mergeGeometries`). |
+| `GS-3D-002` | Fuites mémoire GPU (`.dispose()` manquant sur `BufferGeometry`, `Material`, `CanvasTexture`) | **VRAM / RAM** — saturation GPU et chute de FPS au fil de la session | Libérer systématiquement chaque ressource dans le cleanup de `useEffect`. |
+| `GS-REACT-001` | Re-renders inutiles (sélecteur Zustand retournant un nouvel objet ou calcul lourd sans `useMemo`) | **CPU** — recalculs VDOM superflus | Utiliser des sélecteurs atomiques (`useStore((s) => s.field)`) et `useMemo` pour les constructions lourdes. |
+
+### 2. C# / .NET (Éco-conception Back-End & Métiers — Clin d'œil Salvia)
+
+| ID | Anti-pattern énergétique | Impact | Remédiation recommandée |
+| --- | --- | --- | --- |
+| `GS-CS-001` | Concaténation `string` (`+=`) dans une boucle `for` / `foreach` / `while` | **RAM + GC $O(n^2)$** — alloue une nouvelle chaîne complète à chaque itération | Remplacer par `StringBuilder` (avec capacité initiale si connue). |
+| `GS-CS-002` | Requêtes LINQ / Entity Framework N+1 dans une boucle (`foreach` → `dbContext.*.Find/First/Where`) | **I/O BDD + Réseau** — $N+1$ allers-retours SQL au lieu d'un seul | Charger en une requête avec `.Include()`, `.AsNoTracking()` ou projection `.Select()`. |
+| `GS-CS-003` | Flux / connexions non libérés (`StreamReader`, `StreamWriter`, `FileStream`, `SqlConnection`, `HttpClient`) sans `using` | **RAM + Descripteurs OS** — fuites de handles et contention mémoire | Utiliser systématiquement `using var` ou un bloc `using (...)`. |
+
+### 3. Web / Réseau / Stockage & PWA
+
+| ID | Anti-pattern énergétique | Impact | Remédiation recommandée |
+| --- | --- | --- | --- |
+| `GS-WEB-001` | Polling réseau abusif (`setInterval` + `fetch` à haute fréquence `< 5 s`) | **Réseau + CPU + Batterie** — maintient la puce radio éveillée en continu | Remplacer par SSE / WebSocket, backoff exponentiel ou déclenchement événementiel. |
+| `GS-WEB-002` | Assets statiques non mis en cache (absence de Service Worker / stratégie Cache-First) | **Réseau + CO₂ transfert** — retéléchargements redondants à chaque visite | Mettre en cache les assets statiques via un Service Worker PWA hors ligne (`public/sw.js`). |
+
+---
+
+## Script CLI fourni
+
+Exécuter l'audit automatisé zéro dépendance :
+
+```bash
+node .claude/skills/greenskill-analyser/scripts/audit-greenskill.mjs src
+```
+
+Le script retourne un rapport détaillé par catégorie (CPU, RAM, GPU, I/O) ainsi qu'un **GreenScore / 100**.

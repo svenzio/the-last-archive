@@ -31,9 +31,23 @@ export const EXHIBITS = [
     ],
     accentColor: '#2cd997',
     rimColor: '#8affd1',
-    position: [-5.2, 0, 4.8],
+    position: [-7.2, 0, 10.6],
     plaqueRotationY: Math.PI / 2.5,
     shape: 'icosahedron',
+    holoType: 'neuralNet',
+    impactMetrics: [
+      { label: 'CO₂ évité / requête', valueText: '-84 %', percent: 84 },
+      { label: 'Sobriété énergétique', valueText: '96 %', percent: 96 },
+      { label: 'Adoption publique 2046', valueText: '91 %', percent: 91 },
+    ],
+    pioneer: {
+      portraitId: 'verhoeven',
+      name: 'Dr. Amélie Verhoeven',
+      role: 'Chercheuse en IA frugale & distillation 4-bit',
+      institution: 'Collectif Open-Weights Lille · 2028',
+      quote:
+        "Une intelligence utile n'a pas besoin de brûler un fleuve : elle tient dans la main et appartient à tous.",
+    },
     modelUrl: null,
   },
   {
@@ -67,9 +81,23 @@ export const EXHIBITS = [
     ],
     accentColor: '#4e94ff',
     rimColor: '#9ec5ff',
-    position: [5.2, 0, 4.8],
+    position: [7.2, 0, 10.6],
     plaqueRotationY: -Math.PI / 2.5,
     shape: 'orbitalRings',
+    holoType: 'fusionTorus',
+    impactMetrics: [
+      { label: 'CO₂ évité mondial', valueText: '-4,8 Gt/an', percent: 92 },
+      { label: 'Rendement net plasma', valueText: 'Q > 12', percent: 88 },
+      { label: 'Adoption micro-réseaux', valueText: '74 %', percent: 74 },
+    ],
+    pioneer: {
+      portraitId: 'takahashi',
+      name: 'Pr. Kenji Takahashi',
+      role: 'Physicien des plasmas & aimants REBCO',
+      institution: 'Consortium Fusion Civile · 2035',
+      quote:
+        'Le vrai tournant de la fusion ne fut pas la taille du réacteur, mais le partage ouvert de ses plans supraconducteurs.',
+    },
     modelUrl: null,
   },
   {
@@ -103,9 +131,23 @@ export const EXHIBITS = [
     ],
     accentColor: '#e6a245',
     rimColor: '#ffd48a',
-    position: [-5.2, 0, 1.5],
+    position: [-7.2, 0, 3.6],
     plaqueRotationY: Math.PI / 2.4,
     shape: 'octahedron',
+    holoType: 'solarCity',
+    impactMetrics: [
+      { label: 'CO₂ bâtiment réduit', valueText: '-62 %', percent: 78 },
+      { label: 'Autonomie énergétique', valueText: '108 %', percent: 94 },
+      { label: 'Métropoles équipées', valueText: '82 %', percent: 82 },
+    ],
+    pioneer: {
+      portraitId: 'deschamps',
+      name: 'Clara Deschamps',
+      role: 'Architecte bioclimatique & vitrages solaires',
+      institution: 'Ateliers Solaires Lyon–Delft · 2038',
+      quote:
+        "Quand chaque fenêtre produit de l'électricité et chaque rue offre de l'ombre, la ville respire de nouveau.",
+    },
     modelUrl: null,
   },
   {
@@ -139,9 +181,23 @@ export const EXHIBITS = [
     ],
     accentColor: '#34d399',
     rimColor: '#9cf5cf',
-    position: [5.2, 0, 1.5],
+    position: [7.2, 0, 3.6],
     plaqueRotationY: -Math.PI / 2.4,
     shape: 'wireframeSphere',
+    holoType: 'carbonLattice',
+    impactMetrics: [
+      { label: 'CO₂ minéralisé', valueText: '2,6 Gt/an', percent: 86 },
+      { label: 'Énergie thermique sauvée', valueText: '-75 %', percent: 89 },
+      { label: 'Bassins déployés', valueText: '68 %', percent: 68 },
+    ],
+    pioneer: {
+      portraitId: 'jonsdottir',
+      name: 'Dr. Sigrún Jónsdóttir',
+      role: 'Géochimiste & membranes électrochimiques',
+      institution: 'Station Basaltique de Reykjanes · 2039',
+      quote:
+        "Nous ne cachons pas le carbone : nous le rendons patiemment à la roche qui l'a toujours su garder.",
+    },
     modelUrl: null,
   },
   {
@@ -175,9 +231,23 @@ export const EXHIBITS = [
     ],
     accentColor: '#14c8ff',
     rimColor: '#7be8ff',
-    position: [-5.2, 0, -1.8],
+    position: [-7.2, 0, -3.6],
     plaqueRotationY: Math.PI / 2.4,
     shape: 'torusKnot',
+    holoType: 'dnaHelix',
+    impactMetrics: [
+      { label: 'Rémission tissulaire', valueText: '+78 %', percent: 91 },
+      { label: 'Accès hôpitaux publics', valueText: '87 %', percent: 87 },
+      { label: 'Réversibilité cellulaire', valueText: '99,6 %', percent: 99 },
+    ],
+    pioneer: {
+      portraitId: 'benali',
+      name: 'Dr. Nadia Benali',
+      role: 'Biologiste cellulaire & immunologie ARNm',
+      institution: 'Institut Public de Biomédecine · 2041',
+      quote:
+        "Programmer une cellule pour réparer puis s'effacer, c'est passer de la réparation brute au dialogue vivant.",
+    },
     modelUrl: null,
   },
   {
@@ -211,9 +281,23 @@ export const EXHIBITS = [
     ],
     accentColor: '#38bdf8',
     rimColor: '#a5e6ff',
-    position: [5.2, 0, -1.8],
+    position: [7.2, 0, -3.6],
     plaqueRotationY: -Math.PI / 2.4,
     shape: 'icosahedron',
+    holoType: 'quantumBloch',
+    impactMetrics: [
+      { label: 'Énergie vs cryogénie', valueText: '-94 %', percent: 94 },
+      { label: 'Fidélité simulation', valueText: '98 %', percent: 98 },
+      { label: 'Partage universitaire', valueText: '79 %', percent: 79 },
+    ],
+    pioneer: {
+      portraitId: 'pellegrini',
+      name: 'Pr. Matteo Pellegrini',
+      role: 'Directeur en photonique quantique silicium',
+      institution: 'Laboratoire Européen de Pise · 2042',
+      quote:
+        "La lumière calcule sans geler la planète : nos puces photoniques tournent à la température d'une bibliothèque.",
+    },
     modelUrl: null,
   },
   {
@@ -247,9 +331,23 @@ export const EXHIBITS = [
     ],
     accentColor: '#f07b5c',
     rimColor: '#ffb59e',
-    position: [-5.2, 0, -5.1],
+    position: [-7.2, 0, -10.6],
     plaqueRotationY: Math.PI / 2.5,
     shape: 'wireframeSphere',
+    holoType: 'bioCrystal',
+    impactMetrics: [
+      { label: 'Séquestration carbone', valueText: '-115 kg/m³', percent: 95 },
+      { label: 'Longévité ouvrages', valueText: '×2,2', percent: 88 },
+      { label: 'Norme construction 2046', valueText: '76 %', percent: 76 },
+    ],
+    pioneer: {
+      portraitId: 'vandijk',
+      name: 'Ing. Hendrik van Dijk',
+      role: 'Ingénieur bio-bétons & composites mycéliens',
+      institution: 'Coopérative Constructive de Delft · 2044',
+      quote:
+        'Nos immeubles ne vieillissent plus contre la nature : ils cicatrisent patiemment avec elle.',
+    },
     modelUrl: null,
   },
   {
@@ -283,9 +381,23 @@ export const EXHIBITS = [
     ],
     accentColor: '#f5c26b',
     rimColor: '#ffe3a8',
-    position: [5.2, 0, -5.1],
+    position: [7.2, 0, -10.6],
     plaqueRotationY: -Math.PI / 2.5,
     shape: 'orbitalRings',
+    holoType: 'orbitalRing',
+    impactMetrics: [
+      { label: 'Continuité nocturne', valueText: '99,4 %', percent: 99 },
+      { label: 'Part solaire propre', valueText: '100 %', percent: 100 },
+      { label: 'Régions interconnectées', valueText: '84 %', percent: 84 },
+    ],
+    pioneer: {
+      portraitId: 'kowalski',
+      name: 'Dr. Léa Kowalski',
+      role: 'Architecte systèmes orbitaux civils',
+      institution: 'Agence Solaire Coopérative · 2046',
+      quote:
+        "L'orbite géostationnaire n'est plus une frontière : c'est le réservoir d'entraide qui éclaire les nuits d'hiver.",
+    },
     modelUrl: null,
   },
 ]

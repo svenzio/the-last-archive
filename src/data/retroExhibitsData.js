@@ -31,9 +31,20 @@ export const RETRO_EXHIBITS = [
     ],
     accentColor: '#b58246',
     rimColor: '#e5c191',
-    position: [-5.0, 0, 4.2],
+    position: [-6.8, 0, 10.2],
     plaqueRotationY: Math.PI / 2.5,
     retroShape: 'crtPc',
+    retroPath: 'C:\\Archives\\2006\\Informatique\\CRT_PC_Beige.htm',
+    didYouKnow2006:
+      "En 2006, un écran CRT 17 pouces pesait près de 18 kg et disposait d'un bouton « Degauss » qui faisait vibrer toute l'image dans un « bzzzt » magnétique pour corriger les couleurs.",
+    pioneer: {
+      portraitId: 'shugart',
+      name: 'Alan Shugart',
+      role: 'Pionnier du stockage disque & co-inventeur de la disquette',
+      institution: 'IBM / Shugart Associates · 1930–2006',
+      quote:
+        "Le stockage fiable et abordable est la fondation silencieuse sur laquelle repose toute l'informatique personnelle.",
+    },
     modelUrl: null,
   },
   {
@@ -67,9 +78,20 @@ export const RETRO_EXHIBITS = [
     ],
     accentColor: '#9c7853',
     rimColor: '#d9ba96',
-    position: [5.0, 0, 4.2],
+    position: [6.8, 0, 10.2],
     plaqueRotationY: -Math.PI / 2.5,
     retroShape: 'flipPhone',
+    retroPath: 'C:\\Archives\\2006\\Mobilite\\Clapet_SMS_T9.htm',
+    didYouKnow2006:
+      "En 2006, on envoyait des SMS de 160 caractères maximum avec le clavier prédictif T9, et une seule charge de batterie durait presque une semaine entière !",
+    pioneer: {
+      portraitId: 'cooper',
+      name: 'Martin Cooper',
+      role: 'Inventeur du premier téléphone mobile portable',
+      institution: 'Motorola · né en 1928',
+      quote:
+        "Les gens veulent parler à des personnes, pas à des lieux : c'est tout le sens de la téléphonie mobile.",
+    },
     modelUrl: null,
   },
   {
@@ -103,9 +125,20 @@ export const RETRO_EXHIBITS = [
     ],
     accentColor: '#6d8294',
     rimColor: '#b7cad9',
-    position: [-5.0, 0, -0.4],
+    position: [-6.8, 0, 0.0],
     plaqueRotationY: Math.PI / 2.4,
     retroShape: 'mp3Cd',
+    retroPath: 'C:\\Archives\\2006\\Audio\\Baladeur_MP3_CDR.htm',
+    didYouKnow2006:
+      "En 2006, un baladeur MP3 de 1 Go coûtait plus de 100 € et permettait d'emporter environ 240 chansons ; pour partager un album, on gravait un CD-R de 700 Mo annoté au marqueur.",
+    pioneer: {
+      portraitId: 'brandenburg',
+      name: 'Karlheinz Brandenburg',
+      role: 'Ingénieur & père de la compression audio MP3',
+      institution: 'Institut Fraunhofer IIS · né en 1954',
+      quote:
+        "En retirant ce que l'oreille humaine ne perçoit pas, la musique entière d'une génération a pu tenir dans une poche.",
+    },
     modelUrl: null,
   },
   {
@@ -139,9 +172,20 @@ export const RETRO_EXHIBITS = [
     ],
     accentColor: '#a67642',
     rimColor: '#e2bd8f',
-    position: [5.0, 0, -0.4],
+    position: [6.8, 0, 0.0],
     plaqueRotationY: -Math.PI / 2.4,
     retroShape: 'webTerminal',
+    retroPath: 'C:\\Archives\\2006\\Internet\\Web20_Forums.htm',
+    didYouKnow2006:
+      "En décembre 2006, le magazine Time a choisi « You » (les internautes créateurs de blogs, wikis et forums) comme personnalité de l'année, symbole d'un Web encore artisanal.",
+    pioneer: {
+      portraitId: 'bernerslee',
+      name: 'Tim Berners-Lee',
+      role: 'Inventeur du World Wide Web & fondateur du W3C',
+      institution: 'CERN / W3C · né en 1955',
+      quote:
+        "Ceci est pour tout le monde : le Web n'a jamais été conçu pour consommer passivement, mais pour créer ensemble.",
+    },
     modelUrl: null,
   },
   {
@@ -175,9 +219,20 @@ export const RETRO_EXHIBITS = [
     ],
     accentColor: '#567a63',
     rimColor: '#9fc5ac',
-    position: [-5.0, 0, -5.0],
+    position: [-6.8, 0, -10.2],
     plaqueRotationY: Math.PI / 2.5,
     retroShape: 'linuxServer',
+    retroPath: 'C:\\Archives\\2006\\Communs\\Serveur_Linux_LAMP.htm',
+    didYouKnow2006:
+      "En 2006, le programme « ShipIt » d'Ubuntu expédiait gratuitement par courrier postal des CD-ROM d'installation GNU/Linux aux étudiants et associations partout dans le monde.",
+    pioneer: {
+      portraitId: 'torvalds',
+      name: 'Linus Torvalds',
+      role: 'Créateur du noyau Linux & du gestionnaire Git',
+      institution: 'Linux Kernel Organization · né en 1969',
+      quote:
+        'Parler ne coûte rien. Montrez-moi le code — la coopération ouverte surpasse toujours les silos fermés.',
+    },
     modelUrl: null,
   },
   {
@@ -211,9 +266,20 @@ export const RETRO_EXHIBITS = [
     ],
     accentColor: '#996b52',
     rimColor: '#d9b199',
-    position: [5.0, 0, -5.0],
+    position: [6.8, 0, -10.2],
     plaqueRotationY: -Math.PI / 2.5,
     retroShape: 'usbFloppy',
+    retroPath: 'C:\\Archives\\2006\\Stockage\\Cle_USB_256Mo.htm',
+    didYouKnow2006:
+      "En 2006, il fallait cliquer sur « Retirer le périphérique en toute sécurité » dans la barre des tâches Windows XP avant de débrancher sa précieuse clé USB de 256 Mo !",
+    pioneer: {
+      portraitId: 'moran',
+      name: 'Dov Moran',
+      role: 'Co-inventeur de la clé USB Flash (DiskOnKey)',
+      institution: 'M-Systems · né en 1955',
+      quote:
+        "Après avoir perdu une présentation à cause d'un disque dur en panne, j'ai voulu que chacun porte ses fichiers sur un porte-clés.",
+    },
     modelUrl: null,
   },
 ]

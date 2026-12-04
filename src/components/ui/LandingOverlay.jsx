@@ -1,9 +1,18 @@
 import { useArchiveStore } from '../../store/useArchiveStore'
 
+const JURY_CHALLENGES = [
+  { id: 'casino', label: 'CASINO IA (CGI)', testId: 'jury-pill-casino', tone: 'gold' },
+  { id: 'frugal', label: 'IA FRUGALE (FST-UN)', testId: 'jury-pill-frugal', tone: 'cyan' },
+  { id: 'greenskill', label: 'GREENSKILL (SALVIA)', testId: 'jury-pill-greenskill', tone: 'mint' },
+  { id: 'iot', label: 'JUMEAU IoT (EPSI)', testId: 'jury-pill-iot', tone: 'blue' },
+  { id: 'laser', label: 'DÉDALE LASER', testId: 'jury-pill-laser', tone: 'violet' },
+]
+
 export function LandingOverlay() {
   const hasStarted = useArchiveStore((state) => state.hasStarted)
   const startStoryMode = useArchiveStore((state) => state.startStoryMode)
   const startFreeMode = useArchiveStore((state) => state.startFreeMode)
+  const openJuryChallenge = useArchiveStore((state) => state.openJuryChallenge)
 
   if (hasStarted) return null
 
@@ -98,6 +107,27 @@ export function LandingOverlay() {
             <span className="landing-card__cta">ENTRER EN VISITE LIBRE →</span>
           </button>
         </div>
+
+        <nav
+          className="jury-bar"
+          aria-label="Accès direct défis Jury"
+          data-testid="landing-jury-bar"
+        >
+          <span className="jury-bar__label">ACCÈS DIRECT DÉFIS (JURY)</span>
+          <div className="jury-bar__pills">
+            {JURY_CHALLENGES.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={`jury-pill jury-pill--${item.tone}`}
+                data-testid={item.testId}
+                onClick={() => openJuryChallenge(item.id)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        </nav>
 
         <footer className="landing-footer">
           <span>ZQSD / Flèches : Marcher · Souris : Regarder · E : Archive · H : Guide complet</span>

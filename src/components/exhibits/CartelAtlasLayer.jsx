@@ -185,8 +185,10 @@ const FRAGMENT_SHADER = /* glsl */ `
   }
 `
 
+const noopRaycast = () => null
+
 // 1 seul InstancedMesh pour TOUS les cartels (8 en 2046 ou 6 en 2006) -> économise 14 draw calls !
-export function CartelAtlasLayer() {
+export function CartelAtlasLayer({ eraOverride = null, zOffset = 0, interactive = true } = {}) {
   const meshRef = useRef(null)
   const eraMode = useArchiveStore((state) => state.eraMode)
   const bedroomIntroActive = useArchiveStore((state) => state.bedroomIntroActive)
@@ -194,7 +196,8 @@ export function CartelAtlasLayer() {
   const selectExhibit = useArchiveStore((state) => state.selectExhibit)
   const setHoveredExhibit = useArchiveStore((state) => state.setHoveredExhibit)
 
-  const isRetro2006 = eraMode === '2006'
+  const effectiveEra = eraOverride ?? eraMode
+  const isRetro2006 = effectiveEra === '2006'
   const activeExhibits = isRetro2006 ? RETRO_EXHIBITS : EXHIBITS
 
   const atlasTexture = useMemo(
@@ -261,39 +264,53 @@ export function CartelAtlasLayer() {
       mesh.setMatrixAt(idx, dummy.matrix)
     })
     mesh.instanceMatrix.needsUpdate = true
-    mesh.userData = { atlasExhibits: activeExhibits }
-  }, [activeExhibits, isRetro2006])
+    mesh.userData = interactive ? { atlasExhibits: activeExhibits } : {}
+  }, [activeExhibits, isRetro2006, interactive])
 
   if (bedroomIntroActive) return null
 
   return (
     <instancedMesh
-      key={`${isRetro2006 ? 'retro' : 'future'}-${activeExhibits.length}`}
+      key={`${isRetro2006 ? 'retro' : 'future'}-${activeExhibits.length}-${zOffset}`}
       ref={meshRef}
+      position={[0, 0, zOffset]}
       args={[geometry, material, activeExhibits.length]}
       frustumCulled={false}
-      name="unified-cartel-atlas"
-      onClick={(event) => {
-        if (typeof event.instanceId !== 'number') return
-        const target = activeExhibits[event.instanceId]
-        if (!target) return
-        event.stopPropagation()
-        event.nativeEvent?.stopPropagation?.()
-        selectExhibit(target)
-      }}
-      onPointerOver={(event) => {
-        if (typeof event.instanceId !== 'number') return
-        const target = activeExhibits[event.instanceId]
-        if (!target) return
-        event.stopPropagation()
-        document.body.style.cursor = 'pointer'
-        setHoveredExhibit(target)
-      }}
-      onPointerOut={(event) => {
-        event.stopPropagation()
-        document.body.style.cursor = 'auto'
-        setHoveredExhibit(null)
-      }}
+      raycast={interactive ? undefined : noopRaycast}
+      name={interactive ? 'unified-cartel-atlas' : 'adjacent-cartel-atlas'}
+      onClick={
+        interactive
+          ? (event) => {
+              if (typeof event.instanceId !== 'number') return
+              const target = activeExhibits[event.instanceId]
+              if (!target) return
+              event.stopPropagation()
+              event.nativeEvent?.stopPropagation?.()
+              selectExhibit(target)
+            }
+          : undefined
+      }
+      onPointerOver={
+        interactive
+          ? (event) => {
+              if (typeof event.instanceId !== 'number') return
+              const target = activeExhibits[event.instanceId]
+              if (!target) return
+              event.stopPropagation()
+              document.body.style.cursor = 'pointer'
+              setHoveredExhibit(target)
+            }
+          : undefined
+      }
+      onPointerOut={
+        interactive
+          ? (event) => {
+              event.stopPropagation()
+              document.body.style.cursor = 'auto'
+              setHoveredExhibit(null)
+            }
+          : undefined
+      }
     />
   )
 }

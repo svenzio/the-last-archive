@@ -1,9 +1,78 @@
-import { useEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useArchiveStore } from '../../store/useArchiveStore'
 import { EXHIBITS } from '../../data/exhibitData'
 import { RETRO_EXHIBITS } from '../../data/retroExhibitsData'
+import { narratorEngine } from '../../ai/narratorEngine'
+import { QuestTracker } from '../ui/QuestTracker'
+import { renderMetrics } from './playerPoseBridge'
+
+// Mini-moniteur éco-conception & WebGL live (activé via [G] ou Index [Tab]) — 0 setState dans useFrame, MÀJ DOM refs 250 ms
+function TechEcoBadge({ onClose }) {
+  const callsValRef = useRef(null)
+  const fpsValRef = useRef(null)
+
+  useEffect(() => {
+    const syncDom = () => {
+      const glCalls = renderMetrics.gl?.info?.render?.calls ?? 0
+      if (glCalls > 0) {
+        renderMetrics.calls = glCalls
+      }
+      const calls = Math.max(0, Math.round(renderMetrics.calls || 0))
+      const fps = Math.max(0, Math.round(renderMetrics.fps || 0))
+      if (callsValRef.current) {
+        callsValRef.current.textContent = `${calls} / 96`
+        callsValRef.current.classList.toggle('hud-tech-eco__val--ok', calls < 96)
+        callsValRef.current.classList.toggle('hud-tech-eco__val--warn', calls >= 96)
+      }
+      if (fpsValRef.current) {
+        fpsValRef.current.textContent = `${fps}`
+      }
+    }
+
+    syncDom()
+    const timer = window.setInterval(syncDom, 250)
+    return () => window.clearInterval(timer)
+  }, [])
+
+  return (
+    <aside
+      className="hud-tech-eco"
+      aria-label="Badge technique et éco-conception live"
+      data-testid="tech-eco-overlay"
+    >
+      <div className="hud-tech-eco__head">
+        <span className="hud-tech-eco__dot" aria-hidden="true" />
+        <span className="hud-tech-eco__title">TÉLÉMÉTRIE ÉCO-TECH [G]</span>
+        <button
+          type="button"
+          className="hud-tech-eco__close"
+          onClick={onClose}
+          aria-label="Masquer le badge technique (touche G)"
+        >
+          ×
+        </button>
+      </div>
+      <div className="hud-tech-eco__row">
+        <span>WEBGL DRAW CALLS :</span>
+        <strong ref={callsValRef} className="hud-tech-eco__val hud-tech-eco__val--ok">
+          0 / 96
+        </strong>
+      </div>
+      <div className="hud-tech-eco__row">
+        <span>FPS :</span>
+        <strong ref={fpsValRef} className="hud-tech-eco__val">
+          60
+        </strong>
+      </div>
+      <div className="hud-tech-eco__mode">
+        MODE : 100 % OFFLINE PWA · BUDGET 0 € · 0 ALLOC/FRAME
+      </div>
+    </aside>
+  )
+}
 
 export function HudOverlay() {
+  const [holoAudioOn, setHoloAudioOn] = useState(false)
   const hasStarted = useArchiveStore((state) => state.hasStarted)
   const hasEntered = useArchiveStore((state) => state.hasEntered)
   const introDone = useArchiveStore((state) => state.introDone)
@@ -20,6 +89,8 @@ export function HudOverlay() {
   const portalQuizOpen = useArchiveStore((state) => state.portalQuizOpen)
   const tutorialOpen = useArchiveStore((state) => state.tutorialOpen)
   const tutorialHintDismissed = useArchiveStore((state) => state.tutorialHintDismissed)
+  const techOverlayOpen = useArchiveStore((state) => state.techOverlayOpen)
+  const toggleTechOverlay = useArchiveStore((state) => state.toggleTechOverlay)
   const relief2026Open = useArchiveStore((state) => state.relief2026Open)
   const ending2006Open = useArchiveStore((state) => state.ending2006Open)
   const isComplete = useArchiveStore((state) => state.isComplete)
@@ -30,11 +101,14 @@ export function HudOverlay() {
   const isCasinoOpen = useArchiveStore((state) => state.isCasinoOpen)
   const isLasergameOpen = useArchiveStore((state) => state.isLasergameOpen)
   const isForgeOpen = useArchiveStore((state) => state.isForgeOpen)
+  const greenSkillOpen = useArchiveStore((state) => state.greenSkillOpen)
   const is404Open = useArchiveStore((state) => state.is404Open)
   const isPointerLocked = useArchiveStore((state) => state.isPointerLocked)
   const hoveredExhibit = useArchiveStore((state) => state.hoveredExhibit)
   const selectedExhibit = useArchiveStore((state) => state.selectedExhibit)
   const discoveredIds = useArchiveStore((state) => state.discoveredIds)
+  const selectExhibit = useArchiveStore((state) => state.selectExhibit)
+  const clearSelectedExhibit = useArchiveStore((state) => state.clearSelectedExhibit)
   const toggleMute = useArchiveStore((state) => state.toggleMute)
   const toggleEraMode = useArchiveStore((state) => state.toggleEraMode)
   const toggleIndex = useArchiveStore((state) => state.toggleIndex)
@@ -88,7 +162,10 @@ export function HudOverlay() {
         return
       }
 
-      if (event.code === 'KeyH' || event.key === 'h' || event.key === 'H') {
+      if (event.code === 'KeyG' || event.key === 'g' || event.key === 'G') {
+        event.preventDefault()
+        state.toggleTechOverlay()
+      } else if (event.code === 'KeyH' || event.key === 'h' || event.key === 'H') {
         event.preventDefault()
         state.toggleTutorial()
       } else if (event.code === 'KeyQ') {
@@ -123,7 +200,7 @@ export function HudOverlay() {
         state.toggleForge()
       } else if (event.code === 'KeyX' || event.key === 'x' || event.key === 'X') {
         const modalOpen =
-          state.selectedExhibit ||
+          Boolean(state.selectedExhibit && state.selectedExhibit.era === '2006') ||
           state.isIndexOpen ||
           state.isEpilogueOpen ||
           state.isGuideOpen ||
@@ -131,6 +208,7 @@ export function HudOverlay() {
           state.isCasinoOpen ||
           state.isLasergameOpen ||
           state.isForgeOpen ||
+          state.greenSkillOpen ||
           state.modeMenuOpen ||
           state.portalQuizOpen ||
           state.tutorialOpen
@@ -151,7 +229,7 @@ export function HudOverlay() {
     isCinematicPlaying ||
     teleportState ||
     collapsePhase !== 'idle' ||
-    selectedExhibit ||
+    Boolean(selectedExhibit && selectedExhibit.era === '2006') ||
     isIndexOpen ||
     isEpilogueOpen ||
     isGuideOpen ||
@@ -159,6 +237,7 @@ export function HudOverlay() {
     isCasinoOpen ||
     isLasergameOpen ||
     isForgeOpen ||
+    greenSkillOpen ||
     modeMenuOpen ||
     portalQuizOpen ||
     tutorialOpen ||
@@ -170,6 +249,39 @@ export function HudOverlay() {
   }
 
   const isRetro2006 = eraMode === '2006'
+  const activeHolo3D =
+    selectedExhibit && selectedExhibit.era !== '2006' && !isRetro2006 ? selectedExhibit : null
+  const activeHoloIdx = activeHolo3D
+    ? EXHIBITS.findIndex((ex) => ex.id === activeHolo3D.id)
+    : -1
+  const nextHoloExhibit =
+    activeHoloIdx >= 0 ? EXHIBITS[(activeHoloIdx + 1) % EXHIBITS.length] : EXHIBITS[0]
+
+  const handleCloseHolo3D = () => {
+    narratorEngine.stop()
+    setHoloAudioOn(false)
+    clearSelectedExhibit()
+  }
+
+  const handleNextHolo3D = () => {
+    narratorEngine.stop()
+    setHoloAudioOn(false)
+    selectExhibit(nextHoloExhibit)
+  }
+
+  const handleToggleHoloAudio = () => {
+    if (!activeHolo3D) return
+    if (holoAudioOn) {
+      narratorEngine.stop()
+      setHoloAudioOn(false)
+    } else {
+      setHoloAudioOn(true)
+      narratorEngine.speak(
+        `${activeHolo3D.title}, ${activeHolo3D.year}. ${activeHolo3D.description} ${activeHolo3D.humanImpact || ''}`,
+        () => setHoloAudioOn(false),
+      )
+    }
+  }
   const activeExhibits = isRetro2006 ? RETRO_EXHIBITS : EXHIBITS
   const totalExhibits = activeExhibits.length
   const discoveredCount = activeExhibits.filter((ex) => discoveredIds.includes(ex.id)).length
@@ -207,7 +319,10 @@ export function HudOverlay() {
       className={`hud-layer ${isRetro2006 ? 'hud-layer--retro2006' : ''}`}
       data-era-mode={eraMode}
     >
-      {/* Pile centrale haute sans chevauchement : objectif dynamique de mode + bannière complétion */}
+      {/* Boussole directionnelle temps réel (haut centre) + Suivi de quêtes repliable (haut gauche en Mode Histoire) */}
+      <QuestTracker />
+
+      {/* Pile centrale haute sans chevauchement : objectif dynamique */}
       <div className="hud-top-banners">
         <div
           className={`hud-quest-banner ${
@@ -240,8 +355,11 @@ export function HudOverlay() {
         )}
       </div>
 
-      {/* En-tête archival, progression & accès rapide aux modules en haut à droite */}
-      <header className="hud-header">
+      {/* Colonne haut-droite sans chevauchement : Badge Technique Éco-Conception [G] (optionnel) + En-tête archival */}
+      <div className="hud-right-rail">
+        {techOverlayOpen && <TechEcoBadge onClose={stopAnd(toggleTechOverlay)} />}
+
+        <header className="hud-header">
         <span className="hud-brand">
           {isRetro2006 ? 'ARCHIVES HISTORIQUES' : 'THE LAST ARCHIVE'}
         </span>
@@ -455,6 +573,7 @@ export function HudOverlay() {
           </button>
         </div>
       </header>
+      </div>
 
       {/* Réticule géométrique central */}
       <div
@@ -529,27 +648,63 @@ export function HudOverlay() {
         </aside>
       )}
 
-      {/* Légende des commandes en bas à gauche */}
-      <footer className="hud-controls" aria-hidden="true">
-        {!isPointerLocked ? (
-          <>
-            <span className="hud-controls__status">
-              EXPLORATION ACTIVE — ZQSD POUR MARCHER · GLISSER OU CLIQUER POUR REGARDER
-            </span>
+      {/* Mini-barre discrète non bloquante lorsqu'un hologramme 3D est projeté au-dessus d'un modèle 2046 */}
+      {activeHolo3D && (
+        <div className="holo-3d-bar" data-testid="holo-3d-bar" role="status" aria-live="polite">
+          <span className="holo-3d-bar__dot" aria-hidden="true" />
+          <span className="holo-3d-bar__title">
+            HOLOGRAMME 3D · {activeHolo3D.title.toUpperCase()} ({activeHolo3D.year})
+          </span>
+          <div className="holo-3d-bar__actions">
+            <button
+              type="button"
+              className="holo-3d-bar__btn"
+              onClick={stopAnd(handleToggleHoloAudio)}
+            >
+              {holoAudioOn ? 'STOP AUDIO' : 'VOIX OS'}
+            </button>
+            <button
+              type="button"
+              className="holo-3d-bar__btn"
+              onClick={stopAnd(handleNextHolo3D)}
+            >
+              SUIVANT →
+            </button>
+            <button
+              type="button"
+              className="holo-3d-bar__btn holo-3d-bar__btn--close"
+              onClick={stopAnd(handleCloseHolo3D)}
+              data-testid="btn-close-holo3d"
+            >
+              FERMER [ÉCHAP]
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Légende des commandes en bas à gauche (masquée si barre hologramme 3D centrée pour zéro chevauchement) */}
+      {!activeHolo3D && (
+        <footer className="hud-controls" aria-hidden="true">
+          {!isPointerLocked ? (
+            <>
+              <span className="hud-controls__status">
+                EXPLORATION ACTIVE — ZQSD POUR MARCHER · GLISSER OU CLIQUER POUR REGARDER
+              </span>
+              <span className="hud-controls__keys">
+                {isRetro2006
+                  ? 'H : AIDE · Q : QCM 2006 · X : MUSÉE 2046 · CLIC/E : FICHE · TAB : INDEX'
+                  : 'H : AIDE · Q : QCM PORTE · X : MUSÉE 2006 · F : FORGE · CLIC/E : ARCHIVE · TAB : INDEX'}
+              </span>
+            </>
+          ) : (
             <span className="hud-controls__keys">
               {isRetro2006
-                ? 'H : AIDE · Q : QCM 2006 · X : MUSÉE 2046 · CLIC/E : FICHE · TAB : INDEX'
-                : 'H : AIDE · Q : QCM PORTE · X : MUSÉE 2006 · F : FORGE · CLIC/E : ARCHIVE · TAB : INDEX'}
+                ? 'ZQSD : MARCHER · H : AIDE · Q : QCM 2006 · X : MUSÉE 2046 · CLIC/E : FICHE · ÉCHAP : CURSEUR'
+                : 'ZQSD : MARCHER · H : AIDE · Q : QCM PORTE · X : MUSÉE 2006 · CLIC/E : ARCHIVE · ÉCHAP : CURSEUR'}
             </span>
-          </>
-        ) : (
-          <span className="hud-controls__keys">
-            {isRetro2006
-              ? 'ZQSD : MARCHER · H : AIDE · Q : QCM 2006 · X : MUSÉE 2046 · CLIC/E : FICHE · ÉCHAP : CURSEUR'
-              : 'ZQSD : MARCHER · H : AIDE · Q : QCM PORTE · X : MUSÉE 2006 · CLIC/E : ARCHIVE · ÉCHAP : CURSEUR'}
-          </span>
-        )}
-      </footer>
+          )}
+        </footer>
+      )}
     </div>
   )
 }

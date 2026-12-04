@@ -133,9 +133,9 @@ function buildRetroParts() {
 }
 
 const RETRO_PARTS = buildRetroParts()
+const noopRaycast = () => null
 
-export function RetroExhibitsLayer() {
-  const pedestalsRef = useRef(null)
+export function RetroExhibitsLayer({ eraOverride = null, zOffset = 0, interactive = true } = {}) {
   const vitrinesRef = useRef(null)
   const boxesRef = useRef(null)
   const cylindersRef = useRef(null)
@@ -145,22 +145,18 @@ export function RetroExhibitsLayer() {
   const selectExhibit = useArchiveStore((state) => state.selectExhibit)
   const setHoveredExhibit = useArchiveStore((state) => state.setHoveredExhibit)
 
-  const isVisible = eraMode === '2006' && !bedroomIntroActive
+  const effectiveEra = eraOverride ?? eraMode
+  const isVisible = effectiveEra === '2006' && !bedroomIntroActive
 
   const assets = useMemo(() => {
     const unitBox = new THREE.BoxGeometry(1, 1, 1)
     const unitCyl = new THREE.CylinderGeometry(1, 1, 1, 18)
     const vitrineGeo = new THREE.BoxGeometry(1.42, 1.06, 1.18)
 
-    const pedestalMat = new THREE.MeshStandardMaterial({
-      color: '#ffffff',
-      roughness: 0.56,
-      metalness: 0.14,
-    })
     const propMat = new THREE.MeshStandardMaterial({
       color: '#ffffff',
-      roughness: 0.48,
-      metalness: 0.22,
+      roughness: 0.5,
+      metalness: 0.2,
     })
     const glassMat = new THREE.MeshStandardMaterial({
       color: '#eef4f7',
@@ -170,7 +166,7 @@ export function RetroExhibitsLayer() {
       metalness: 0.1,
       depthWrite: false,
     })
-    return { unitBox, unitCyl, vitrineGeo, pedestalMat, propMat, glassMat }
+    return { unitBox, unitCyl, vitrineGeo, propMat, glassMat }
   }, [])
 
   useEffect(() => {
@@ -178,7 +174,6 @@ export function RetroExhibitsLayer() {
       assets.unitBox.dispose()
       assets.unitCyl.dispose()
       assets.vitrineGeo.dispose()
-      assets.pedestalMat.dispose()
       assets.propMat.dispose()
       assets.glassMat.dispose()
     }
@@ -188,34 +183,46 @@ export function RetroExhibitsLayer() {
     if (!isVisible) return
     const dummy = new THREE.Object3D()
 
-    // 6 socles bois noyer sombre + 6 moulures bronze (12 instances dans 1 InstancedMesh)
-    if (pedestalsRef.current) {
+    // Fusionne socles bois noyer + plateaux bronze + toutes les pièces rectangulaires dans 1 seul InstancedMesh (3 draw calls au total !)
+    if (boxesRef.current) {
       const woodColor = new THREE.Color('#4a3828')
       const bronzeColor = new THREE.Color('#967346')
-      RETRO_EXHIBITS.forEach((ex, idx) => {
+      let cursor = 0
+      RETRO_EXHIBITS.forEach((ex) => {
         const [exX, exY, exZ] = ex.position
         const rotY = ex.plaqueRotationY ?? 0
-        // Socle bois
         dummy.position.set(exX, exY + 0.5, exZ)
         dummy.rotation.set(0, rotY, 0)
         dummy.scale.set(1.48, 1.0, 1.24)
         dummy.updateMatrix()
-        pedestalsRef.current.setMatrixAt(idx, dummy.matrix)
-        pedestalsRef.current.setColorAt(idx, woodColor)
+        boxesRef.current.setMatrixAt(cursor, dummy.matrix)
+        boxesRef.current.setColorAt(cursor, woodColor)
+        cursor += 1
 
-        // Plateau supérieur laiton/bronze brossé
         dummy.position.set(exX, exY + 1.02, exZ)
         dummy.rotation.set(0, rotY, 0)
         dummy.scale.set(1.54, 0.045, 1.3)
         dummy.updateMatrix()
-        pedestalsRef.current.setMatrixAt(RETRO_EXHIBITS.length + idx, dummy.matrix)
-        pedestalsRef.current.setColorAt(RETRO_EXHIBITS.length + idx, bronzeColor)
+        boxesRef.current.setMatrixAt(cursor, dummy.matrix)
+        boxesRef.current.setColorAt(cursor, bronzeColor)
+        cursor += 1
       })
-      pedestalsRef.current.instanceMatrix.needsUpdate = true
-      if (pedestalsRef.current.instanceColor) pedestalsRef.current.instanceColor.needsUpdate = true
+
+      RETRO_PARTS.boxes.forEach((p) => {
+        dummy.position.set(...p.pos)
+        dummy.rotation.set(...p.rot)
+        dummy.scale.set(...p.scale)
+        dummy.updateMatrix()
+        boxesRef.current.setMatrixAt(cursor, dummy.matrix)
+        _tmpColor.set(p.col)
+        boxesRef.current.setColorAt(cursor, _tmpColor)
+        cursor += 1
+      })
+      boxesRef.current.instanceMatrix.needsUpdate = true
+      if (boxesRef.current.instanceColor) boxesRef.current.instanceColor.needsUpdate = true
     }
 
-    // 6 vitrines en verre muséal sobre (cliquables & raycastées via instanceId)
+    // 6 vitrines en verre muséal sobre (cliquables & raycastées uniquement si interactive === true)
     if (vitrinesRef.current) {
       RETRO_EXHIBITS.forEach((ex, idx) => {
         const [exX, exY, exZ] = ex.position
@@ -226,21 +233,7 @@ export function RetroExhibitsLayer() {
         vitrinesRef.current.setMatrixAt(idx, dummy.matrix)
       })
       vitrinesRef.current.instanceMatrix.needsUpdate = true
-      vitrinesRef.current.userData = { atlasExhibits: RETRO_EXHIBITS }
-    }
-
-    if (boxesRef.current) {
-      RETRO_PARTS.boxes.forEach((p, idx) => {
-        dummy.position.set(...p.pos)
-        dummy.rotation.set(...p.rot)
-        dummy.scale.set(...p.scale)
-        dummy.updateMatrix()
-        boxesRef.current.setMatrixAt(idx, dummy.matrix)
-        _tmpColor.set(p.col)
-        boxesRef.current.setColorAt(idx, _tmpColor)
-      })
-      boxesRef.current.instanceMatrix.needsUpdate = true
-      if (boxesRef.current.instanceColor) boxesRef.current.instanceColor.needsUpdate = true
+      vitrinesRef.current.userData = interactive ? { atlasExhibits: RETRO_EXHIBITS } : {}
     }
 
     if (cylindersRef.current) {
@@ -256,29 +249,24 @@ export function RetroExhibitsLayer() {
       cylindersRef.current.instanceMatrix.needsUpdate = true
       if (cylindersRef.current.instanceColor) cylindersRef.current.instanceColor.needsUpdate = true
     }
-  }, [isVisible])
+  }, [isVisible, interactive])
 
   if (!isVisible) return null
 
   return (
-    <group name="retro-exhibits-2006">
-      {RETRO_EXHIBITS.map((ex) => (
-        <RigidBody key={ex.id} type="fixed" colliders={false} position={ex.position}>
-          <CylinderCollider args={[0.65, 1.15]} position={[0, 0.65, 0]} />
-        </RigidBody>
-      ))}
-
-      <instancedMesh
-        ref={pedestalsRef}
-        args={[assets.unitBox, assets.pedestalMat, RETRO_EXHIBITS.length * 2]}
-        frustumCulled={false}
-        name="retro-pedestals-2006"
-      />
+    <group position={[0, 0, zOffset]} name={interactive ? 'retro-exhibits-2006' : 'adjacent-retro-exhibits-2006'}>
+      {interactive &&
+        RETRO_EXHIBITS.map((ex) => (
+          <RigidBody key={ex.id} type="fixed" colliders={false} position={ex.position}>
+            <CylinderCollider args={[0.65, 1.15]} position={[0, 0.65, 0]} />
+          </RigidBody>
+        ))}
 
       <instancedMesh
         ref={boxesRef}
-        args={[assets.unitBox, assets.propMat, RETRO_PARTS.boxes.length]}
+        args={[assets.unitBox, assets.propMat, RETRO_EXHIBITS.length * 2 + RETRO_PARTS.boxes.length]}
         frustumCulled={false}
+        raycast={interactive ? undefined : noopRaycast}
         name="retro-props-boxes-2006"
       />
 
@@ -286,6 +274,7 @@ export function RetroExhibitsLayer() {
         ref={cylindersRef}
         args={[assets.unitCyl, assets.propMat, RETRO_PARTS.cylinders.length]}
         frustumCulled={false}
+        raycast={interactive ? undefined : noopRaycast}
         name="retro-props-cylinders-2006"
       />
 
@@ -293,28 +282,41 @@ export function RetroExhibitsLayer() {
         ref={vitrinesRef}
         args={[assets.vitrineGeo, assets.glassMat, RETRO_EXHIBITS.length]}
         frustumCulled={false}
+        raycast={interactive ? undefined : noopRaycast}
         name="retro-vitrines-2006"
-        onClick={(event) => {
-          if (typeof event.instanceId !== 'number') return
-          const target = RETRO_EXHIBITS[event.instanceId]
-          if (!target) return
-          event.stopPropagation()
-          event.nativeEvent?.stopPropagation?.()
-          selectExhibit(target)
-        }}
-        onPointerOver={(event) => {
-          if (typeof event.instanceId !== 'number') return
-          const target = RETRO_EXHIBITS[event.instanceId]
-          if (!target) return
-          event.stopPropagation()
-          document.body.style.cursor = 'pointer'
-          setHoveredExhibit(target)
-        }}
-        onPointerOut={(event) => {
-          event.stopPropagation()
-          document.body.style.cursor = 'auto'
-          setHoveredExhibit(null)
-        }}
+        onClick={
+          interactive
+            ? (event) => {
+                if (typeof event.instanceId !== 'number') return
+                const target = RETRO_EXHIBITS[event.instanceId]
+                if (!target) return
+                event.stopPropagation()
+                event.nativeEvent?.stopPropagation?.()
+                selectExhibit(target)
+              }
+            : undefined
+        }
+        onPointerOver={
+          interactive
+            ? (event) => {
+                if (typeof event.instanceId !== 'number') return
+                const target = RETRO_EXHIBITS[event.instanceId]
+                if (!target) return
+                event.stopPropagation()
+                document.body.style.cursor = 'pointer'
+                setHoveredExhibit(target)
+              }
+            : undefined
+        }
+        onPointerOut={
+          interactive
+            ? (event) => {
+                event.stopPropagation()
+                document.body.style.cursor = 'auto'
+                setHoveredExhibit(null)
+              }
+            : undefined
+        }
       />
     </group>
   )

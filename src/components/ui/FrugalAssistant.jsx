@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useArchiveStore } from '../../store/useArchiveStore'
 import {
+  CO2_CLOUD_LABEL,
+  CO2_LOCAL_LABEL,
   ENGINE_FOOTPRINT_LABEL,
   QUICK_SUGGESTIONS,
   queryFrugalGuide,
@@ -12,75 +14,129 @@ import { isSpeechRecognitionSupported, voiceEngine } from '../../ai/voiceEngine'
 const WAVE_BAR_COUNT = 26
 const WAVE_BARS = new Float32Array(WAVE_BAR_COUNT)
 
+const LANG_OPTIONS = [
+  { code: 'fr', label: 'FR' },
+  { code: 'en', label: 'EN' },
+  { code: 'ar', label: 'العربية (AR)' },
+  { code: 'has', label: 'حسانية (HAS)' },
+]
+
 const UI_COPY = {
   fr: {
-    eyebrow: 'DÉFI FST NOUAKCHOTT · IA FRUGALE 100 % OFFLINE',
-    title: 'Guide Archivistique Local',
-    placeholder: 'Posez une question sur une innovation (2006–2046)...',
+    eyebrow: 'DÉFI FST-UN NOUAKCHOTT · FRUGAL AI CHALLENGE 2026',
+    title: 'Guide IA Frugal 100 % Hors-Ligne',
+    placeholder: 'Posez une question sur une archive 2006 ou 2046...',
     send: 'Interroger',
     close: 'Fermer',
     welcome:
-      'Moteur BM25 local prêt. Posez une question à la voix ou au clavier sur les 5 innovations 2006–2046, le Portail Nord ou les commandes — aucun appel réseau n’est effectué.',
-    networkZero: '0 requête réseau · 0 octet externe',
-    offlineMode: 'OFFLINE READY · HORS LIGNE ACTIF',
-    onlineReady: 'OFFLINE READY · CACHE LOCAL',
-    sourceLabel: 'SOURCE',
+      'Moteur RAG / TF-IDF local prêt (0 octet réseau, 0 donnée collectée). Posez une question sur les archives 2006 ou 2046 : chaque réponse cite ses sources cliquables et son score de confiance.',
+    networkZero: '0 octet réseau · 0 donnée personnelle',
+    offlineMode: 'HORS-LIGNE ACTIF · 100 % OPÉRATIONNEL',
+    onlineReady: 'EN LIGNE · MOTEUR 100 % LOCAL',
+    simOfflineOn: 'HORS-LIGNE SIMULÉ ✓',
+    simOfflineOff: 'SIMULER HORS-LIGNE',
+    sourceLabel: 'Source',
+    confidenceLabel: 'Confiance',
     latencyLabel: 'INFÉRENCE',
+    listenBtn: 'Écouter la réponse',
+    stopListenBtn: 'Arrêter lecture',
+    largeTextLabel: 'TEXTE A+',
     micIdle: "PARLER À L'ARCHIVE",
     micListening: 'ÉCOUTE EN COURS...',
-    micUnsupported: 'Micro non supporté sur ce navigateur — saisie texte active',
-    voiceReplyOn: 'VOIX OS : ON',
-    voiceReplyOff: 'VOIX OS : OFF',
-    voiceReplyMuted: 'VOIX OS : MUET',
+    micUnsupported: 'Micro non supporté sur ce navigateur — saisie clavier 100 % active',
+    voiceReplyOn: 'AUTO-VOIX : ON',
+    voiceReplyOff: 'AUTO-VOIX : OFF',
+    voiceReplyMuted: 'SON : MUET',
     statusListening: 'MICRO ACTIF · PARLEZ MAINTENANT',
-    statusSpeaking: 'SYNTHÈSE OS EN COURS...',
-    statusReady: 'HOLO-TRANSMISSION ACTIVE · TOUCHE [V]',
+    statusSpeaking: 'LECTURE VOCALE LOCALE EN COURS...',
+    statusReady: 'IA FRUGALE PRÊTE · 100 % CLAVIER & VOIX [V]',
   },
   en: {
-    eyebrow: 'FST NOUAKCHOTT CHALLENGE · 100% OFFLINE FRUGAL AI',
-    title: 'Local Archival Guide',
-    placeholder: 'Ask about any 2006–2046 breakthrough or control...',
+    eyebrow: 'FST-UN NOUAKCHOTT CHALLENGE · FRUGAL AI 2026',
+    title: '100% Offline Frugal AI Guide',
+    placeholder: 'Ask about any 2006 or 2046 archive...',
     send: 'Query',
     close: 'Close',
     welcome:
-      'Local BM25 RAG engine ready. Speak or type about the 5 breakthroughs (2006–2046), the North Portal, or controls — zero external API or network calls.',
-    networkZero: '0 network requests · 0 external bytes',
-    offlineMode: 'OFFLINE READY · AIRPLANE MODE',
-    onlineReady: 'OFFLINE READY · LOCAL INDEX',
-    sourceLabel: 'SOURCE',
+      'Local BM25/TF-IDF RAG engine ready (0 network bytes, 0 personal data). Ask about any 2006 or 2046 exhibit for clickable sources and a confidence score.',
+    networkZero: '0 network bytes · 0 data collected',
+    offlineMode: 'OFFLINE ACTIVE · 100% FUNCTIONAL',
+    onlineReady: 'ONLINE · 100% LOCAL ENGINE',
+    simOfflineOn: 'OFFLINE SIMULATED ✓',
+    simOfflineOff: 'SIMULATE OFFLINE',
+    sourceLabel: 'Source',
+    confidenceLabel: 'Confidence',
     latencyLabel: 'INFERENCE',
+    listenBtn: 'Listen to answer',
+    stopListenBtn: 'Stop audio',
+    largeTextLabel: 'TEXT A+',
     micIdle: 'SPEAK TO ARCHIVE',
     micListening: 'LISTENING...',
-    micUnsupported: 'Microphone not supported on this browser — text input active',
-    voiceReplyOn: 'OS VOICE : ON',
-    voiceReplyOff: 'OS VOICE : OFF',
-    voiceReplyMuted: 'OS VOICE : MUTED',
+    micUnsupported: 'Microphone unavailable on this browser — full keyboard access active',
+    voiceReplyOn: 'AUTO-VOICE: ON',
+    voiceReplyOff: 'AUTO-VOICE: OFF',
+    voiceReplyMuted: 'AUDIO: MUTED',
     statusListening: 'MIC ACTIVE · SPEAK NOW',
-    statusSpeaking: 'OS VOICE ACTIVE...',
-    statusReady: 'HOLO-TRANSMISSION READY · KEY [V]',
+    statusSpeaking: 'LOCAL VOICE SYNTHESIS ACTIVE...',
+    statusReady: 'FRUGAL AI READY · KEYBOARD & VOICE [V]',
   },
   ar: {
-    eyebrow: 'تحدي كلية العلوم والتقنيات نواكشوط · ذكاء اصطناعي مقتصد محلي',
-    title: 'الدليل الأرشيفي المحلي',
-    placeholder: 'اطرح سؤالاً حول ابتكارات 2006–2046 أو أوامر الزيارة...',
+    eyebrow: 'تحدي كلية العلوم والتقنيات نواكشوط · الذكاء الاصطناعي المقتصد 2026',
+    title: 'الدليل الذكي المقتصد دون إنترنت',
+    placeholder: 'اطرح سؤالاً حول أرشيف 2006 أو 2046...',
     send: 'بحث',
     close: 'إغلاق',
     welcome:
-      'محرك البحث المحلي BM25 جاهز للعمل دون اتصال بالإنترنت. اسأل بالصوت أو الكتابة عن الابتكارات الخمسة أو البوابة الشمالية دون أي طلب شبكي.',
-    networkZero: '0 طلب شبكي · 0 بايت خارجي',
-    offlineMode: 'OFFLINE READY · وضع عدم الاتصال',
-    onlineReady: 'OFFLINE READY · فهرس محلي',
+      'محرك البحث المحلي BM25/TF-IDF جاهز دون إنترنت (0 بايت شبكي، دون جمع أي بيانات شخصية). كل إجابة تعرض مصادرها القابلة للنقر ونسبة الثقة.',
+    networkZero: '0 بايت شبكي · 0 جمع بيانات',
+    offlineMode: 'وضع عدم الاتصال نشط · يعمل 100%',
+    onlineReady: 'متصل · المحرك محلي 100%',
+    simOfflineOn: 'محاكاة عدم الاتصال ✓',
+    simOfflineOff: 'محاكاة عدم الاتصال',
     sourceLabel: 'المصدر',
-    latencyLabel: 'الاستجابة',
+    confidenceLabel: 'نسبة الثقة',
+    latencyLabel: 'زمن الاستجابة',
+    listenBtn: 'الاستماع للإجابة',
+    stopListenBtn: 'إيقاف الصوت',
+    largeTextLabel: 'تكبير النص +A',
     micIdle: 'تحدّث إلى الأرشيف',
     micListening: 'جارٍ الاستماع...',
-    micUnsupported: 'الميكروفون غير مدعوم في هذا المتصفح — الإدخال النصي نشط',
-    voiceReplyOn: 'صوت النظام : ON',
-    voiceReplyOff: 'صوت النظام : OFF',
-    voiceReplyMuted: 'صوت النظام : صامت',
+    micUnsupported: 'الميكروفون غير متاح في هذا المتصفح — لوحة المفاتيح نشطة بالكامل',
+    voiceReplyOn: 'قراءة تلقائية: ON',
+    voiceReplyOff: 'قراءة تلقائية: OFF',
+    voiceReplyMuted: 'الصوت: صامت',
     statusListening: 'الميكروفون نشط · تحدّث الآن',
-    statusSpeaking: 'جارٍ نطق الإجابة...',
-    statusReady: 'البث الصوتي الهولوغرافي جاهز · [V]',
+    statusSpeaking: 'جارٍ نطق الإجابة محلياً...',
+    statusReady: 'الذكاء المقتصد جاهز · لوحة مفاتيح وصوت [V]',
+  },
+  has: {
+    eyebrow: 'تحدي نواكشوط FST-UN · ذكاء اصطناعي مقتصد (حسانية)',
+    title: 'مرشد الأرشيف المحلي بالحسانية',
+    placeholder: 'سولني عن أي قطعة من 2006 ولا 2046...',
+    send: 'سول',
+    close: 'إغلاق',
+    welcome:
+      'مرحبا بيك في الأرشيف الأخير! أنا مرشد محلي مقتصد نخدم بلا انترنت (0 بايت) وما نجمع حتى معلومة شخصية عنك. سولني عن أرشيف 2006 ولا ابتكارات 2046 ونعطيك الجواب مع المصادر.',
+    networkZero: '0 بايت انترنت · حماية كاملة للخصوصية',
+    offlineMode: 'خادم بلا انترنت · شغال 100%',
+    onlineReady: 'محرك محلي 100% على جهازك',
+    simOfflineOn: 'تجربة بلا انترنت شغالة ✓',
+    simOfflineOff: 'جرّب بلا انترنت',
+    sourceLabel: 'المصدر',
+    confidenceLabel: 'نسبة الثقة',
+    latencyLabel: 'السرعة',
+    listenBtn: 'اسمع الجواب',
+    stopListenBtn: 'وقّف الصوت',
+    largeTextLabel: 'كبّر الخط +A',
+    micIdle: 'تكلّم مع الأرشيف',
+    micListening: 'نسمع فيك دابا...',
+    micUnsupported: 'الميكرو ما هو شغال هنا — اكتب سؤالك بلوحة المفاتيح',
+    voiceReplyOn: 'صوت تلقائي: شغال',
+    voiceReplyOff: 'صوت تلقائي: مطفي',
+    voiceReplyMuted: 'الصوت: صامت',
+    statusListening: 'الميكرو شغال · تكلّم دابا',
+    statusSpeaking: 'نقرا ليك الجواب...',
+    statusReady: 'مرحبا بيك في الأرشيف الأخير · جاهز بلا انترنت',
   },
 }
 
@@ -127,12 +183,10 @@ function VoiceWaveform({ mode }) {
       const activeMode = modeRef.current
 
       ctx.clearRect(0, 0, cssW, cssH)
-
       const cy = cssH * 0.5
       const step = cssW / WAVE_BAR_COUNT
       const barW = Math.max(2, step * 0.48)
 
-      // Ligne centrale d'oscilloscope
       ctx.fillStyle = 'rgba(237, 231, 220, 0.12)'
       ctx.fillRect(0, Math.round(cy), cssW, 1)
 
@@ -203,6 +257,7 @@ export function FrugalAssistant() {
   const forgeGuidePayload = useArchiveStore((state) => state.forgeGuidePayload)
   const isMuted = useArchiveStore((state) => state.isMuted)
   const setGuideOpen = useArchiveStore((state) => state.setGuideOpen)
+  const selectExhibit = useArchiveStore((state) => state.selectExhibit)
 
   const [micSupported] = useState(() => isSpeechRecognitionSupported())
   const [lang, setLang] = useState('fr')
@@ -210,11 +265,12 @@ export function FrugalAssistant() {
   const [isOnline, setIsOnline] = useState(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true,
   )
+  const [simulatedOffline, setSimulatedOffline] = useState(false)
+  const [largeText, setLargeText] = useState(false)
   const [lastLatencyMs, setLastLatencyMs] = useState(0.18)
-  // Désactivé par défaut (mode HOLO-TRANSMISSION Web Audio) ; activable à la demande via "VOIX OS"
   const [voiceReplyEnabled, setVoiceReplyEnabled] = useState(false)
   const [isListening, setIsListening] = useState(false)
-  const [isSpeaking, setIsSpeaking] = useState(false)
+  const [speakingMsgId, setSpeakingMsgId] = useState(null)
   const [interimText, setInterimText] = useState('')
   const [voiceNotice, setVoiceNotice] = useState('')
   const [messages, setMessages] = useState(() => [
@@ -223,6 +279,9 @@ export function FrugalAssistant() {
       role: 'assistant',
       text: UI_COPY.fr.welcome,
       sourceId: 'ARCH-SYS-000',
+      sources: [{ id: 'ARCH-SYS-000', label: 'Architecture The Last Archive', exhibit: null }],
+      confidencePct: 99,
+      suggestedTopics: [],
       latencyMs: 0.18,
     },
   ])
@@ -238,15 +297,18 @@ export function FrugalAssistant() {
     clearSpeakTimer()
     voiceEngine.stop()
     narratorEngine.stop()
+    setSpeakingMsgId(null)
   }, [clearSpeakTimer])
 
   useEffect(() => {
     mountedRef.current = true
     return () => {
       mountedRef.current = false
-      stopAllAudio()
+      clearSpeakTimer()
+      voiceEngine.stop()
+      narratorEngine.stop()
     }
-  }, [stopAllAudio])
+  }, [clearSpeakTimer])
 
   useEffect(() => {
     const onOnline = () => setIsOnline(true)
@@ -268,14 +330,15 @@ export function FrugalAssistant() {
         dialog.showModal()
       }
     } else {
-      stopAllAudio()
+      clearSpeakTimer()
+      voiceEngine.stop()
+      narratorEngine.stop()
       if (dialog.open) {
         dialog.close()
       }
     }
-  }, [isGuideOpen, stopAllAudio])
+  }, [isGuideOpen, clearSpeakTimer])
 
-  // Coupe la synthèse vocale si le son global [M] est muté
   useEffect(() => {
     if (isMuted) {
       clearSpeakTimer()
@@ -317,30 +380,34 @@ export function FrugalAssistant() {
     }
   }, [])
 
-  const speakResponse = useCallback(
-    (text, targetLang) => {
-      if (!voiceReplyEnabled || isMuted || !text) return
+  const speakMessage = useCallback(
+    (msgId, text, targetLang) => {
+      if (isMuted || !text) return
       clearSpeakTimer()
+      if (speakingMsgId === msgId) {
+        narratorEngine.stop()
+        setSpeakingMsgId(null)
+        return
+      }
       const started = narratorEngine.speak(text, {
         lang: targetLang,
         onStart: () => {
-          if (mountedRef.current) setIsSpeaking(true)
+          if (mountedRef.current) setSpeakingMsgId(msgId)
         },
         onEnd: () => {
           clearSpeakTimer()
-          if (mountedRef.current) setIsSpeaking(false)
+          if (mountedRef.current) setSpeakingMsgId(null)
         },
       })
       if (started && mountedRef.current) {
-        setIsSpeaking(true)
-        // Filet de sécurité si un navigateur headless n'émet jamais onend
+        setSpeakingMsgId(msgId)
         const maxMs = Math.min(18_000, Math.max(2500, text.length * 68))
         speakTimerRef.current = window.setTimeout(() => {
-          if (mountedRef.current) setIsSpeaking(false)
+          if (mountedRef.current) setSpeakingMsgId(null)
         }, maxMs)
       }
     },
-    [voiceReplyEnabled, isMuted, clearSpeakTimer],
+    [isMuted, clearSpeakTimer, speakingMsgId],
   )
 
   const runQuery = useCallback(
@@ -349,28 +416,33 @@ export function FrugalAssistant() {
       if (!trimmed) return
 
       const result = queryFrugalGuide(trimmed, targetLang)
+      const assistantId = `a-${Date.now() + 1}`
       setLastLatencyMs(result.latencyMs)
 
       setMessages((prev) => [
         ...prev.slice(-6),
         { id: `u-${Date.now()}`, role: 'user', text: trimmed },
         {
-          id: `a-${Date.now() + 1}`,
+          id: assistantId,
           role: 'assistant',
           text: result.text,
           sourceId: result.sourceId,
+          sources: result.sources || [],
+          confidencePct: result.confidencePct ?? 0,
+          suggestedTopics: result.suggestedTopics || [],
           latencyMs: result.latencyMs,
           isOutOfScope: result.isOutOfScope,
+          lang: targetLang,
         },
       ])
       setQuery('')
       if (voiceReplyEnabled && !isMuted) {
-        speakResponse(result.text, targetLang)
+        speakMessage(assistantId, result.text, targetLang)
       } else {
         soundEngine.playHoloTransmission(0.65)
       }
     },
-    [lang, voiceReplyEnabled, isMuted, speakResponse],
+    [lang, voiceReplyEnabled, isMuted, speakMessage],
   )
 
   const startVoiceCapture = useCallback(
@@ -378,19 +450,17 @@ export function FrugalAssistant() {
       if (!micSupported) return
       clearSpeakTimer()
       narratorEngine.stop()
-      setIsSpeaking(false)
+      setSpeakingMsgId(null)
       setVoiceNotice('')
       setInterimText('')
 
       voiceEngine.start({
-        lang: captureLang,
+        lang: captureLang === 'has' ? 'ar' : captureLang,
         onStart: () => {
-          if (!mountedRef.current) return
-          setIsListening(true)
+          if (mountedRef.current) setIsListening(true)
         },
         onInterim: (partial) => {
-          if (!mountedRef.current) return
-          setInterimText(partial)
+          if (mountedRef.current) setInterimText(partial)
         },
         onFinal: (finalTranscript) => {
           if (!mountedRef.current) return
@@ -405,8 +475,7 @@ export function FrugalAssistant() {
           setVoiceNotice(err?.message || '')
         },
         onEnd: () => {
-          if (!mountedRef.current) return
-          setIsListening(false)
+          if (mountedRef.current) setIsListening(false)
         },
       })
     },
@@ -418,10 +487,9 @@ export function FrugalAssistant() {
     startVoiceCaptureRef.current = startVoiceCapture
   }, [startVoiceCapture])
 
-  // Démarre l'écoute automatiquement si la modale a été ouverte via la touche [V] ou "VOCAL [V]"
   useEffect(() => {
-    if (!isGuideOpen || guideVoiceNonce === 0) return
-    if (handledVoiceNonceRef.current === guideVoiceNonce) return
+    if (!isGuideOpen || guideVoiceNonce === 0) return undefined
+    if (handledVoiceNonceRef.current === guideVoiceNonce) return undefined
     handledVoiceNonceRef.current = guideVoiceNonce
 
     if (micSupported) {
@@ -435,7 +503,6 @@ export function FrugalAssistant() {
     return undefined
   }, [isGuideOpen, guideVoiceNonce, micSupported])
 
-  // Reçoit une synthèse envoyée depuis la Forge d'Avenir 2046 ("ENVOYER AU GUIDE IA")
   useEffect(() => {
     if (!isGuideOpen || !forgeGuidePayload) return undefined
     if (handledForgeNonceRef.current === forgeGuidePayload.nonce) return undefined
@@ -454,7 +521,11 @@ export function FrugalAssistant() {
           role: 'assistant',
           text: replyLine,
           sourceId: code,
+          sources: [{ id: code, label: title, exhibit: null }],
+          confidencePct: 98,
+          suggestedTopics: [],
           latencyMs: 0.14,
+          lang: 'fr',
         },
       ])
       soundEngine.playHoloTransmission(0.75)
@@ -464,13 +535,11 @@ export function FrugalAssistant() {
   }, [isGuideOpen, forgeGuidePayload])
 
   const copy = UI_COPY[lang]
-  const isRtl = lang === 'ar'
+  const isRtl = lang === 'ar' || lang === 'has'
+  const effectiveOffline = simulatedOffline || !isOnline
   const isVoiceReplyEffective = voiceReplyEnabled && !isMuted
-  const activeVoiceMode = isListening
-    ? 'listening'
-    : isSpeaking && !isMuted
-      ? 'speaking'
-      : 'idle'
+  const isSpeaking = Boolean(speakingMsgId) && !isMuted
+  const activeVoiceMode = isListening ? 'listening' : isSpeaking ? 'speaking' : 'idle'
 
   const handleToggleMic = () => {
     if (!micSupported) {
@@ -493,7 +562,7 @@ export function FrugalAssistant() {
       if (!next) {
         clearSpeakTimer()
         narratorEngine.stop()
-        setIsSpeaking(false)
+        setSpeakingMsgId(null)
       }
       return next
     })
@@ -502,7 +571,6 @@ export function FrugalAssistant() {
   const handleLanguageChange = (nextLang) => {
     stopAllAudio()
     setIsListening(false)
-    setIsSpeaking(false)
     setInterimText('')
     setVoiceNotice('')
     setLang(nextLang)
@@ -513,9 +581,20 @@ export function FrugalAssistant() {
         role: 'assistant',
         text: UI_COPY[nextLang].welcome,
         sourceId: 'ARCH-SYS-000',
+        sources: [{ id: 'ARCH-SYS-000', label: 'The Last Archive', exhibit: null }],
+        confidencePct: 99,
+        suggestedTopics: [],
         latencyMs: 0.12,
+        lang: nextLang,
       },
     ])
+  }
+
+  const handleOpenSourceExhibit = (exhibit) => {
+    if (!exhibit) return
+    stopAllAudio()
+    setGuideOpen(false)
+    selectExhibit(exhibit)
   }
 
   const handleSubmit = (event) => {
@@ -526,7 +605,6 @@ export function FrugalAssistant() {
   const handleClose = () => {
     stopAllAudio()
     setIsListening(false)
-    setIsSpeaking(false)
     setInterimText('')
     setVoiceNotice('')
     const dialog = dialogRef.current
@@ -542,35 +620,47 @@ export function FrugalAssistant() {
       ? voiceNotice
       : isListening
         ? copy.statusListening
-        : isSpeaking && !isMuted
+        : isSpeaking
           ? copy.statusSpeaking
           : copy.statusReady
 
   return (
     <dialog
       ref={dialogRef}
-      className="archive-dialog frugal-dialog"
+      className={`archive-dialog frugal-dialog ${largeText ? 'frugal-dialog--large' : ''}`}
       aria-labelledby={titleId}
       closedby="any"
       onClose={handleClose}
     >
       {isGuideOpen && (
-        <section className="archive-sheet" dir={isRtl ? 'rtl' : 'ltr'}>
+        <section className="archive-sheet" dir={isRtl ? 'rtl' : 'ltr'} data-lang={lang}>
           <header className="archive-sheet__header frugal-header">
             <div className="frugal-header__top">
               <span className="archive-tag">{copy.eyebrow}</span>
-              <div className="frugal-lang-group" role="group" aria-label="Langue / Language">
-                {['fr', 'en', 'ar'].map((code) => (
-                  <button
-                    key={code}
-                    type="button"
-                    className={`frugal-lang-btn ${lang === code ? 'frugal-lang-btn--active' : ''}`}
-                    onClick={() => handleLanguageChange(code)}
-                    aria-pressed={lang === code}
-                  >
-                    {code.toUpperCase()}
-                  </button>
-                ))}
+              <div className="frugal-header__controls">
+                <div className="frugal-lang-group" role="group" aria-label="Langue / Language">
+                  {LANG_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.code}
+                      type="button"
+                      data-testid={`btn-frugal-lang-${opt.code}`}
+                      className={`frugal-lang-btn ${lang === opt.code ? 'frugal-lang-btn--active' : ''}`}
+                      onClick={() => handleLanguageChange(opt.code)}
+                      aria-pressed={lang === opt.code}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  data-testid="btn-frugal-large-text"
+                  className={`frugal-lang-btn ${largeText ? 'frugal-lang-btn--active' : ''}`}
+                  aria-pressed={largeText}
+                  onClick={() => setLargeText((v) => !v)}
+                >
+                  {copy.largeTextLabel}
+                </button>
               </div>
             </div>
 
@@ -578,21 +668,44 @@ export function FrugalAssistant() {
               {copy.title}
             </h1>
 
-            {/* Bandeau de télémétrie frugale en direct */}
-            <div className="frugal-telemetry" aria-label="Télémétrie frugale">
-              <span className="frugal-telemetry__badge">
-                {isOnline ? copy.onlineReady : copy.offlineMode}
-              </span>
-              <span>
-                {copy.latencyLabel} : {lastLatencyMs.toFixed(2)} ms
-              </span>
-              <span>{ENGINE_FOOTPRINT_LABEL}</span>
-              <span>{copy.networkZero}</span>
+            {/* Tableau de bord Frugalité & Démo Hors-Ligne en direct */}
+            <div className="frugal-dashboard" aria-label="Tableau de bord frugalité et mode hors-ligne">
+              <div className="frugal-telemetry">
+                <span
+                  className={`frugal-telemetry__badge ${
+                    effectiveOffline ? 'frugal-telemetry__badge--offline' : ''
+                  }`}
+                  data-testid="frugal-network-status"
+                >
+                  {effectiveOffline ? copy.offlineMode : copy.onlineReady}
+                </span>
+                <button
+                  type="button"
+                  className={`frugal-sim-btn ${simulatedOffline ? 'frugal-sim-btn--active' : ''}`}
+                  data-testid="btn-simulate-offline"
+                  aria-pressed={simulatedOffline}
+                  onClick={() => setSimulatedOffline((v) => !v)}
+                >
+                  {simulatedOffline ? copy.simOfflineOn : copy.simOfflineOff}
+                </button>
+                <span>
+                  {copy.latencyLabel} : {lastLatencyMs.toFixed(2)} ms
+                </span>
+                <span>{ENGINE_FOOTPRINT_LABEL}</span>
+                <span>{copy.networkZero}</span>
+              </div>
+              <div className="frugal-co2-bar">
+                <span>
+                  EMPREINTE CO₂ : <strong className="frugal-co2-ok">{CO2_LOCAL_LABEL}</strong>{' '}
+                  (local) vs <strong className="frugal-co2-cloud">{CO2_CLOUD_LABEL}</strong> (LLM
+                  cloud) · <strong>-99,997 %</strong>
+                </span>
+              </div>
             </div>
           </header>
 
           <div className="archive-sheet__body frugal-body">
-            {/* Console de Dialogue Vocal Bidirectionnel + Visualiseur d'Onde */}
+            {/* Console Vocale + Onde 2D */}
             <div className="frugal-voice-bar" data-voice-mode={activeVoiceMode}>
               <div className="frugal-voice-controls">
                 <button
@@ -648,7 +761,7 @@ export function FrugalAssistant() {
               </div>
             </div>
 
-            {/* Suggestions rapides cliquables */}
+            {/* Suggestions rapides dans la langue active */}
             <div className="frugal-suggestions">
               {QUICK_SUGGESTIONS[lang].map((suggestion) => (
                 <button
@@ -662,7 +775,7 @@ export function FrugalAssistant() {
               ))}
             </div>
 
-            {/* Fil d'échanges RAG local */}
+            {/* Fil RAG local avec sources cliquables, score de confiance % & lecture vocale */}
             <div className="frugal-thread" aria-live="polite">
               {messages.map((msg) => (
                 <article
@@ -672,12 +785,62 @@ export function FrugalAssistant() {
                   }`}
                 >
                   <p className="frugal-msg__text">{msg.text}</p>
+
+                  {msg.role === 'assistant' && msg.suggestedTopics?.length > 0 && (
+                    <div className="frugal-oos-chips" data-testid="frugal-oos-suggestions">
+                      {msg.suggestedTopics.map((topic) => (
+                        <button
+                          key={topic}
+                          type="button"
+                          className="frugal-chip frugal-chip--oos"
+                          onClick={() => runQuery(topic, lang)}
+                        >
+                          {topic}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
                   {msg.role === 'assistant' && (
                     <div className="frugal-msg__meta">
-                      <span className="frugal-source-tag">
-                        {copy.sourceLabel} : [{msg.sourceId}]
-                      </span>
-                      <span>{msg.latencyMs.toFixed(2)} ms</span>
+                      <div className="frugal-msg__sources">
+                        {msg.sources?.length > 0 ? (
+                          msg.sources.map((src) =>
+                            src.exhibit ? (
+                              <button
+                                key={src.id}
+                                type="button"
+                                className="frugal-source-btn"
+                                data-testid={`frugal-source-${src.id}`}
+                                onClick={() => handleOpenSourceExhibit(src.exhibit)}
+                              >
+                                [{copy.sourceLabel} : {src.label}] [{src.id}] ↗
+                              </button>
+                            ) : (
+                              <span key={src.id} className="frugal-source-tag">
+                                [{copy.sourceLabel} : {src.label}] [{src.id}]
+                              </span>
+                            ),
+                          )
+                        ) : (
+                          <span className="frugal-source-tag">[{msg.sourceId}]</span>
+                        )}
+                        <span className="frugal-confidence-tag">
+                          {copy.confidenceLabel} : {msg.confidencePct ?? 0} %
+                        </span>
+                      </div>
+
+                      <div className="frugal-msg__right">
+                        <button
+                          type="button"
+                          className="frugal-listen-btn"
+                          onClick={() => speakMessage(msg.id, msg.text, msg.lang || lang)}
+                          disabled={isMuted}
+                        >
+                          {speakingMsgId === msg.id ? copy.stopListenBtn : copy.listenBtn}
+                        </button>
+                        <span>{msg.latencyMs.toFixed(2)} ms</span>
+                      </div>
                     </div>
                   )}
                 </article>
@@ -713,3 +876,5 @@ export function FrugalAssistant() {
     </dialog>
   )
 }
+
+export const AiGuideModal = FrugalAssistant

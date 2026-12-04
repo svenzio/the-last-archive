@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { EXHIBITS } from '../data/exhibitData'
+import { COLLAPSE_FORCE_POS, COLLAPSE_LOOK_AT } from '../constants/museumLayout'
 import { soundEngine } from '../audio/soundEngine'
 import { narratorEngine } from '../ai/narratorEngine'
 
@@ -29,9 +30,12 @@ const CLOSED_MODALS = {
   isEpilogueOpen: false,
   isGuideOpen: false,
   isIotOpen: false,
+  iotTwinOpen: false,
   isCasinoOpen: false,
   isLasergameOpen: false,
+  laserMazeOpen: false,
   isForgeOpen: false,
+  greenSkillOpen: false,
   modeMenuOpen: false,
   portalQuizOpen: false,
   tutorialOpen: false,
@@ -50,6 +54,7 @@ export const useArchiveStore = create((set, get) => ({
   cinematicFadeOut: false,
   eraMode: '2046', // '2046' (Musée du Futur) | '2006' (Musée Ancien) | '2026' (Retour chez soi)
   chronoShiftAt: 0,
+  seamlessPortalNonce: 0,
   teleportState: null,
   isMuted: false,
   isComplete: false,
@@ -66,6 +71,7 @@ export const useArchiveStore = create((set, get) => ({
   portalQuizOpen: false,
   tutorialOpen: false,
   tutorialHintDismissed: false,
+  techOverlayOpen: false,
   collapsePhase: 'idle', // 'idle' | 'alert' | 'blackhole' | 'vortex' | 'respawn'
   collapseProgress: 0,
   collapseStartedAt: 0,
@@ -79,9 +85,12 @@ export const useArchiveStore = create((set, get) => ({
   isGuideOpen: false,
   guideVoiceNonce: 0,
   isIotOpen: false,
+  iotTwinOpen: false,
   isCasinoOpen: false,
   isLasergameOpen: false,
+  laserMazeOpen: false,
   isForgeOpen: false,
+  greenSkillOpen: false,
   forgeGuidePayload: null,
   is404Open: false,
   recenterNonce: 0,
@@ -337,6 +346,10 @@ export const useArchiveStore = create((set, get) => ({
   dismissTutorialHint: () =>
     set((state) => (state.tutorialHintDismissed ? state : { tutorialHintDismissed: true })),
 
+  toggleTechOverlay: () => set((state) => ({ techOverlayOpen: !state.techOverlayOpen })),
+
+  setTechOverlayOpen: (open) => set({ techOverlayOpen: Boolean(open) }),
+
   submitPortalQuiz: (scorePercent, explicitStage) =>
     set((state) => {
       const clampedScore = Math.max(0, Math.min(100, Math.round(scorePercent)))
@@ -407,8 +420,8 @@ export const useArchiveStore = create((set, get) => ({
       collapseForcePlacement: force
         ? {
             id: Date.now() + Math.random(),
-            pos: [0, 1.65, -17.5],
-            lookAt: [0, 2.4, -21],
+            pos: COLLAPSE_FORCE_POS,
+            lookAt: COLLAPSE_LOOK_AT,
           }
         : null,
     })
@@ -488,8 +501,24 @@ export const useArchiveStore = create((set, get) => ({
       eraMode: nextEra,
       quizStage: nextEra === '2006' ? '2006' : '2046',
       chronoShiftAt: performance.now(),
+      selectedExhibit: null,
       hoveredExhibit: null,
     })
+  },
+
+  // Traversée directe non-euclidienne : zéro flash, zéro son de téléportation, raccord visuel 1:1 instantané
+  crossTemporalPortal: () => {
+    const state = get()
+    if (!state.introDone || state.isCinematicPlaying || state.teleportState) return null
+    const nextEra = state.eraMode === '2046' ? '2006' : '2046'
+    set((prev) => ({
+      eraMode: nextEra,
+      quizStage: nextEra,
+      seamlessPortalNonce: prev.seamlessPortalNonce + 1,
+      selectedExhibit: null,
+      hoveredExhibit: null,
+    }))
+    return nextEra
   },
 
   setEraMode: (targetEra) => {
@@ -501,6 +530,7 @@ export const useArchiveStore = create((set, get) => ({
       eraMode: nextEra,
       quizStage: nextEra,
       chronoShiftAt: performance.now(),
+      selectedExhibit: null,
       hoveredExhibit: null,
     })
   },
@@ -539,10 +569,22 @@ export const useArchiveStore = create((set, get) => ({
     set((state) => (state.isGuideOpen ? { isGuideOpen: false } : { ...CLOSED_MODALS, isGuideOpen: true })),
 
   setIotOpen: (open) =>
-    set((state) => (open ? { ...CLOSED_MODALS, isIotOpen: true } : { ...state, isIotOpen: false })),
+    set((state) =>
+      open
+        ? { ...CLOSED_MODALS, isIotOpen: true, iotTwinOpen: true }
+        : { ...state, isIotOpen: false, iotTwinOpen: false },
+    ),
+
+  setIotTwinOpen: (open) => get().setIotOpen(open),
 
   toggleIot: () =>
-    set((state) => (state.isIotOpen ? { isIotOpen: false } : { ...CLOSED_MODALS, isIotOpen: true })),
+    set((state) =>
+      state.isIotOpen
+        ? { isIotOpen: false, iotTwinOpen: false }
+        : { ...CLOSED_MODALS, isIotOpen: true, iotTwinOpen: true },
+    ),
+
+  toggleIotTwin: () => get().toggleIot(),
 
   setCasinoOpen: (open) =>
     set((state) => (open ? { ...CLOSED_MODALS, isCasinoOpen: true } : { ...state, isCasinoOpen: false })),
@@ -551,12 +593,51 @@ export const useArchiveStore = create((set, get) => ({
     set((state) => (state.isCasinoOpen ? { isCasinoOpen: false } : { ...CLOSED_MODALS, isCasinoOpen: true })),
 
   setLasergameOpen: (open) =>
-    set((state) => (open ? { ...CLOSED_MODALS, isLasergameOpen: true } : { ...state, isLasergameOpen: false })),
+    set((state) =>
+      open
+        ? { ...CLOSED_MODALS, isLasergameOpen: true, laserMazeOpen: true }
+        : { ...state, isLasergameOpen: false, laserMazeOpen: false },
+    ),
+
+  setLaserMazeOpen: (open) => get().setLasergameOpen(open),
 
   toggleLasergame: () =>
     set((state) =>
-      state.isLasergameOpen ? { isLasergameOpen: false } : { ...CLOSED_MODALS, isLasergameOpen: true },
+      state.isLasergameOpen
+        ? { isLasergameOpen: false, laserMazeOpen: false }
+        : { ...CLOSED_MODALS, isLasergameOpen: true, laserMazeOpen: true },
     ),
+
+  toggleLaserMaze: () => get().toggleLasergame(),
+
+  setGreenSkillOpen: (open) =>
+    set((state) =>
+      open ? { ...CLOSED_MODALS, greenSkillOpen: true } : { ...state, greenSkillOpen: false },
+    ),
+
+  toggleGreenSkill: () =>
+    set((state) =>
+      state.greenSkillOpen ? { greenSkillOpen: false } : { ...CLOSED_MODALS, greenSkillOpen: true },
+    ),
+
+  // Ouverture directe en 1 clic d'un défi depuis l'écran d'accueil ou l'Index Jury (débloque l'audio sans couper le contexte)
+  openJuryChallenge: (challengeId) => {
+    const { isMuted } = get()
+    soundEngine.resume()
+    soundEngine.setMuted(isMuted)
+    narratorEngine.setMuted(isMuted)
+    if (challengeId === 'casino') {
+      set({ ...CLOSED_MODALS, isCasinoOpen: true })
+    } else if (challengeId === 'frugal') {
+      set({ ...CLOSED_MODALS, isGuideOpen: true })
+    } else if (challengeId === 'greenskill') {
+      set({ ...CLOSED_MODALS, greenSkillOpen: true })
+    } else if (challengeId === 'iot') {
+      set({ ...CLOSED_MODALS, isIotOpen: true, iotTwinOpen: true })
+    } else if (challengeId === 'laser') {
+      set({ ...CLOSED_MODALS, isLasergameOpen: true, laserMazeOpen: true })
+    }
+  },
 
   setForgeOpen: (open) =>
     set((state) => (open ? { ...CLOSED_MODALS, isForgeOpen: true } : { ...state, isForgeOpen: false })),
@@ -600,6 +681,14 @@ export const useArchiveStore = create((set, get) => ({
 
   teleportToExhibit: (exhibit) => {
     if (!exhibit) return
+    const state = get()
+    if (!state.hasStarted) {
+      state.startFreeMode()
+    }
+    const targetEra = exhibit.era === '2006' ? '2006' : '2046'
+    if (get().eraMode !== targetEra) {
+      set({ eraMode: targetEra, quizStage: targetEra })
+    }
     const { targetPos, targetYaw } = computeExhibitApproach(exhibit)
     get().startTeleport({
       destinationLabel: `${exhibit.title.toUpperCase()} (${exhibit.year})`,
@@ -665,6 +754,7 @@ export const useArchiveStore = create((set, get) => ({
     set((state) => {
       if (!exhibit) return { selectedExhibit: null }
 
+      const targetEra = exhibit.era === '2006' ? '2006' : '2046'
       const alreadyDiscovered = state.discoveredIds.includes(exhibit.id)
       const nextDiscovered = alreadyDiscovered
         ? state.discoveredIds
@@ -673,7 +763,11 @@ export const useArchiveStore = create((set, get) => ({
       const nextComplete = futureDoneCount >= EXHIBITS.length
 
       if (state.hasEntered) {
-        soundEngine.playOpenArchive()
+        if (exhibit.era === '2006') {
+          soundEngine.playRetroWindowOpen()
+        } else {
+          soundEngine.playOpenArchive()
+        }
         if (!state.isComplete && nextComplete) {
           soundEngine.playArchiveComplete()
         }
@@ -681,6 +775,11 @@ export const useArchiveStore = create((set, get) => ({
 
       return {
         ...CLOSED_MODALS,
+        hasStarted: true,
+        hasEntered: true,
+        introDone: true,
+        bedroomIntroActive: false,
+        eraMode: state.hasStarted ? state.eraMode : targetEra,
         selectedExhibit: exhibit,
         discoveredIds: nextDiscovered,
         isComplete: nextComplete,

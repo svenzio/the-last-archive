@@ -45,9 +45,21 @@ class ProceduralSoundEngine {
     this.cityAmbienceFilter = null
     this.cityAmbienceBaseVol = 0.36
     this.cityAmbienceMuffled = false
+    this.exteriorGain = null
+    this.exteriorNodes = []
+    this.exteriorActiveEra = null
+    this.galleryAmbienceKey = 'none'
+    this.galleryMasterGain = null
+    this.gallery2046Gain = null
+    this.gallery2006Gain = null
+    this.galleryNodes = []
+    this.stepNoiseBuffer = null
+    this.stepSide = 1
     this.activeVoiceCount = 0
     this.alarmNodes = []
     this.alarmTimer = null
+    this.laserMusicTimer = null
+    this.laserMusicStep = 0
     this.completeTimer = null
     this.activeOneShotGains = new Set()
     this.buffers = new Map()
@@ -966,30 +978,428 @@ class ProceduralSoundEngine {
     })
   }
 
-  // Bruit de pas réaliste sur marbre synchronisé au cycle de marche (pitch 0.92–1.08)
-  playFootstep() {
+  _ensureStepNoiseBuffer(ctx) {
+    if (this.stepNoiseBuffer && this.stepNoiseBuffer.sampleRate === ctx.sampleRate) {
+      return this.stepNoiseBuffer
+    }
+    const len = Math.max(256, Math.floor(ctx.sampleRate * 0.25))
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate)
+    const ch = buf.getChannelData(0)
+    let pink = 0
+    for (let i = 0; i < len; i += 1) {
+      const white = Math.random() * 2 - 1
+      pink = pink * 0.82 + white * 0.18
+      ch[i] = white * 0.55 + pink * 0.45
+    }
+    this.stepNoiseBuffer = buf
+    return buf
+  }
+
+  // Bruits de pas adaptatifs 100 % Web Audio (0 fichier externe requis, respecte setMuted) :
+  // - 'marble'   : marbre 2046 (impact sec et clair + micro-réverbération douce d'atrium)
+  // - 'wood'     : parquet bois 2006 (impact chaud et grave + très léger grincement boisé subtil)
+  // - 'exterior' : extérieur pierre/pavés (impact plus mat et sec sans réverbération intérieure)
+  playFootstep(surface = 'marble') {
     const ctx = this._ensureContext()
     if (!ctx || !this.masterGain || this.muted) return
 
-    const pitch = 0.92 + Math.random() * 0.16
-    if (this._playDecodedBuffer('footstep', { volume: 0.24, playbackRate: pitch })) {
+    const now = ctx.currentTime
+    this.stepSide = -this.stepSide
+    const pitch = (0.93 + Math.random() * 0.14) * (this.stepSide > 0 ? 1.025 : 0.975)
+    const noiseBuf = this._ensureStepNoiseBuffer(ctx)
+
+    if (surface === 'wood') {
+      // 1. Impact chaud et grave sur lame de parquet en chêne
+      const bodyOsc = ctx.createOscillator()
+      const bodyEnv = ctx.createGain()
+      bodyOsc.type = 'triangle'
+      bodyOsc.frequency.setValueAtTime(128 * pitch, now)
+      bodyOsc.frequency.exponentialRampToValueAtTime(50 * pitch, now + 0.085)
+      bodyEnv.gain.setValueAtTime(0.0001, now)
+      bodyEnv.gain.linearRampToValueAtTime(0.082, now + 0.005)
+      bodyEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.095)
+      bodyOsc.connect(bodyEnv)
+      bodyEnv.connect(this.masterGain)
+      bodyOsc.start(now)
+      bodyOsc.stop(now + 0.105)
+
+      // 2. Frappe boisée feutrée (médium-grave filtré)
+      const tapSrc = ctx.createBufferSource()
+      tapSrc.buffer = noiseBuf
+      const tapBp = ctx.createBiquadFilter()
+      tapBp.type = 'bandpass'
+      tapBp.frequency.setValueAtTime(410 * pitch, now)
+      tapBp.Q.setValueAtTime(2.4, now)
+      const tapEnv = ctx.createGain()
+      tapEnv.gain.setValueAtTime(0.0001, now)
+      tapEnv.gain.linearRampToValueAtTime(0.068, now + 0.004)
+      tapEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.055)
+      tapSrc.connect(tapBp)
+      tapBp.connect(tapEnv)
+      tapEnv.connect(this.masterGain)
+      tapSrc.start(now, Math.random() * 0.12, 0.065)
+
+      // 3. Très léger grincement boisé subtil (organique sur ~45 % des pas)
+      if (Math.random() < 0.48) {
+        const creakOsc = ctx.createOscillator()
+        const creakBp = ctx.createBiquadFilter()
+        const creakEnv = ctx.createGain()
+        const tCreak = now + 0.022
+        creakOsc.type = 'sawtooth'
+        creakOsc.frequency.setValueAtTime(510 * pitch, tCreak)
+        creakOsc.frequency.linearRampToValueAtTime(615 * pitch, tCreak + 0.048)
+        creakOsc.frequency.exponentialRampToValueAtTime(465 * pitch, tCreak + 0.105)
+        creakBp.type = 'bandpass'
+        creakBp.frequency.setValueAtTime(590 * pitch, tCreak)
+        creakBp.Q.setValueAtTime(6.5, tCreak)
+        creakEnv.gain.setValueAtTime(0.0001, tCreak)
+        creakEnv.gain.linearRampToValueAtTime(0.011, tCreak + 0.028)
+        creakEnv.gain.exponentialRampToValueAtTime(0.0001, tCreak + 0.115)
+        creakOsc.connect(creakBp)
+        creakBp.connect(creakEnv)
+        creakEnv.connect(this.masterGain)
+        creakOsc.start(tCreak)
+        creakOsc.stop(tCreak + 0.125)
+      }
       return
     }
 
-    // Fallback Web Audio : impact feutré sur marbre clair
+    if (surface === 'exterior') {
+      // Pas mat et sec sur pierre / pavés extérieurs (zéro queue de réverbération)
+      const gritSrc = ctx.createBufferSource()
+      gritSrc.buffer = noiseBuf
+      const gritBp = ctx.createBiquadFilter()
+      gritBp.type = 'bandpass'
+      gritBp.frequency.setValueAtTime(760 * pitch, now)
+      gritBp.Q.setValueAtTime(1.45, now)
+      const gritEnv = ctx.createGain()
+      gritEnv.gain.setValueAtTime(0.0001, now)
+      gritEnv.gain.linearRampToValueAtTime(0.072, now + 0.005)
+      gritEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.056)
+      gritSrc.connect(gritBp)
+      gritBp.connect(gritEnv)
+      gritEnv.connect(this.masterGain)
+      gritSrc.start(now, Math.random() * 0.12, 0.068)
+
+      const thud = ctx.createOscillator()
+      const thudEnv = ctx.createGain()
+      thud.type = 'sine'
+      thud.frequency.setValueAtTime(98 * pitch, now)
+      thud.frequency.exponentialRampToValueAtTime(44 * pitch, now + 0.055)
+      thudEnv.gain.setValueAtTime(0.0001, now)
+      thudEnv.gain.linearRampToValueAtTime(0.062, now + 0.004)
+      thudEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.062)
+      thud.connect(thudEnv)
+      thudEnv.connect(this.masterGain)
+      thud.start(now)
+      thud.stop(now + 0.07)
+      return
+    }
+
+    // Marbre 2046 (par défaut) : impact sec et clair + micro-réverbération douce d'atrium
+    const heelOsc = ctx.createOscillator()
+    const heelEnv = ctx.createGain()
+    heelOsc.type = 'sine'
+    heelOsc.frequency.setValueAtTime(215 * pitch, now)
+    heelOsc.frequency.exponentialRampToValueAtTime(76 * pitch, now + 0.052)
+    heelEnv.gain.setValueAtTime(0.0001, now)
+    heelEnv.gain.linearRampToValueAtTime(0.068, now + 0.003)
+    heelEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.062)
+    heelOsc.connect(heelEnv)
+    heelEnv.connect(this.masterGain)
+    heelOsc.start(now)
+    heelOsc.stop(now + 0.07)
+
+    // Transitoire clair + 2 micro-réflexions précoces d'atrium (réverbération douce)
+    const reflections = [
+      { delay: 0.0, freq: 1620 * pitch, peak: 0.068, dur: 0.036, q: 2.6 },
+      { delay: 0.044, freq: 1320 * pitch, peak: 0.024, dur: 0.055, q: 1.9 },
+      { delay: 0.096, freq: 980 * pitch, peak: 0.013, dur: 0.075, q: 1.5 },
+    ]
+    reflections.forEach(({ delay, freq, peak, dur, q }) => {
+      const t0 = now + delay
+      const src = ctx.createBufferSource()
+      src.buffer = noiseBuf
+      const bp = ctx.createBiquadFilter()
+      bp.type = 'bandpass'
+      bp.frequency.setValueAtTime(freq, t0)
+      bp.Q.setValueAtTime(q, t0)
+      const env = ctx.createGain()
+      env.gain.setValueAtTime(0.0001, t0)
+      env.gain.linearRampToValueAtTime(peak, t0 + 0.003)
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur)
+      src.connect(bp)
+      bp.connect(env)
+      env.connect(this.masterGain)
+      src.start(t0, Math.random() * 0.1, dur + 0.015)
+    })
+  }
+
+  // Ambiance subtile d'intérieur de galerie (atrium calme 2046 vs murmure feutré 2006), s'estompe automatiquement à l'extérieur
+  setGalleryAmbience(isInterior, eraMode = '2046') {
+    const nextKey = isInterior ? (eraMode === '2006' ? '2006' : '2046') : 'none'
+    if (this.galleryAmbienceKey === nextKey) return
+    this.galleryAmbienceKey = nextKey
+
+    if (nextKey === 'none') {
+      if (this.galleryMasterGain && this.ctx) {
+        const now = this.ctx.currentTime
+        try {
+          this.galleryMasterGain.gain.cancelScheduledValues(now)
+          this.galleryMasterGain.gain.setTargetAtTime(0.0001, now, 0.35)
+        } catch {
+          // Ignore
+        }
+      }
+      return
+    }
+
+    const ctx = this._ensureContext()
+    if (!ctx || !this.masterGain) return
+
+    if (!this.galleryMasterGain) {
+      const now = ctx.currentTime
+      const master = ctx.createGain()
+      master.gain.setValueAtTime(0.0001, now)
+      master.connect(this.masterGain)
+      this.galleryMasterGain = master
+
+      // Couche 2046 : bourdonnement d'atrium solaire calme et aérien
+      const g2046 = ctx.createGain()
+      g2046.gain.setValueAtTime(0.0001, now)
+      g2046.connect(master)
+      this.gallery2046Gain = g2046
+
+      const atriumLp = ctx.createBiquadFilter()
+      atriumLp.type = 'lowpass'
+      atriumLp.frequency.setValueAtTime(340, now)
+      atriumLp.connect(g2046)
+
+      const humA = ctx.createOscillator()
+      const humB = ctx.createOscillator()
+      const humAGain = ctx.createGain()
+      const humBGain = ctx.createGain()
+      humA.type = 'sine'
+      humB.type = 'sine'
+      humA.frequency.setValueAtTime(110.0, now)
+      humB.frequency.setValueAtTime(164.81, now)
+      humAGain.gain.setValueAtTime(0.55, now)
+      humBGain.gain.setValueAtTime(0.28, now)
+      humA.connect(humAGain)
+      humB.connect(humBGain)
+      humAGain.connect(atriumLp)
+      humBGain.connect(atriumLp)
+      humA.start(now)
+      humB.start(now)
+
+      // Couche 2006 : murmure feutré de grande galerie de musée (bruit rose filtré + respiration lente)
+      const g2006 = ctx.createGain()
+      g2006.gain.setValueAtTime(0.0001, now)
+      g2006.connect(master)
+      this.gallery2006Gain = g2006
+
+      const roomLen = ctx.sampleRate * 3
+      const roomBuf = ctx.createBuffer(1, roomLen, ctx.sampleRate)
+      const roomCh = roomBuf.getChannelData(0)
+      let prev = 0
+      for (let i = 0; i < roomLen; i += 1) {
+        prev = prev * 0.94 + (Math.random() * 2 - 1) * 0.06
+        roomCh[i] = prev * 2.8
+      }
+      const murmurSrc = ctx.createBufferSource()
+      murmurSrc.buffer = roomBuf
+      murmurSrc.loop = true
+
+      const murmurBp1 = ctx.createBiquadFilter()
+      murmurBp1.type = 'bandpass'
+      murmurBp1.frequency.setValueAtTime(340, now)
+      murmurBp1.Q.setValueAtTime(1.6, now)
+
+      const murmurBp2 = ctx.createBiquadFilter()
+      murmurBp2.type = 'bandpass'
+      murmurBp2.frequency.setValueAtTime(620, now)
+      murmurBp2.Q.setValueAtTime(2.4, now)
+
+      const murmurLfo = ctx.createOscillator()
+      const murmurLfoGain = ctx.createGain()
+      murmurLfo.type = 'sine'
+      murmurLfo.frequency.setValueAtTime(0.18, now)
+      murmurLfoGain.gain.setValueAtTime(65, now)
+      murmurLfo.connect(murmurLfoGain)
+      murmurLfoGain.connect(murmurBp2.frequency)
+
+      murmurSrc.connect(murmurBp1)
+      murmurSrc.connect(murmurBp2)
+      murmurBp1.connect(g2006)
+      murmurBp2.connect(g2006)
+      murmurSrc.start(now)
+      murmurLfo.start(now)
+
+      this.galleryNodes.push(
+        master,
+        g2046,
+        atriumLp,
+        humA,
+        humB,
+        humAGain,
+        humBGain,
+        g2006,
+        murmurSrc,
+        murmurBp1,
+        murmurBp2,
+        murmurLfo,
+        murmurLfoGain,
+      )
+    }
+
     const now = ctx.currentTime
-    const osc = ctx.createOscillator()
-    const env = ctx.createGain()
-    osc.type = 'sine'
-    osc.frequency.setValueAtTime(108 * pitch, now)
-    osc.frequency.exponentialRampToValueAtTime(46 * pitch, now + 0.085)
-    env.gain.setValueAtTime(0.0001, now)
-    env.gain.linearRampToValueAtTime(0.055, now + 0.006)
-    env.gain.exponentialRampToValueAtTime(0.0001, now + 0.1)
-    osc.connect(env)
-    env.connect(this.masterGain)
-    osc.start(now)
-    osc.stop(now + 0.11)
+    this.galleryMasterGain.gain.cancelScheduledValues(now)
+    this.galleryMasterGain.gain.setTargetAtTime(1.0, now, 0.45)
+
+    this.gallery2046Gain.gain.cancelScheduledValues(now)
+    this.gallery2046Gain.gain.setTargetAtTime(nextKey === '2046' ? 0.028 : 0.0001, now, 0.42)
+
+    this.gallery2006Gain.gain.cancelScheduledValues(now)
+    this.gallery2006Gain.gain.setTargetAtTime(nextKey === '2006' ? 0.042 : 0.0001, now, 0.42)
+  }
+
+  // Jingle rétro 8-bit chiptune Web Audio pour l'Easter Egg Konami « RIP TIAGO »
+  playKonamiJingle() {
+    const ctx = this._ensureContext()
+    if (!ctx || !this.masterGain || this.muted) return
+
+    const now = ctx.currentTime
+    const lp = ctx.createBiquadFilter()
+    lp.type = 'lowpass'
+    lp.frequency.setValueAtTime(4200, now)
+    lp.connect(this.masterGain)
+
+    // Arpège secret 8-bit lumineux (Do5 -> Mi5 -> Sol5 -> Do6 -> Sol5 -> Do6)
+    const leadNotes = [
+      { freq: 523.25, delay: 0.0, dur: 0.095, peak: 0.055 },
+      { freq: 659.25, delay: 0.09, dur: 0.095, peak: 0.055 },
+      { freq: 783.99, delay: 0.18, dur: 0.095, peak: 0.058 },
+      { freq: 1046.5, delay: 0.27, dur: 0.14, peak: 0.064 },
+      { freq: 783.99, delay: 0.43, dur: 0.09, peak: 0.05 },
+      { freq: 1046.5, delay: 0.53, dur: 0.34, peak: 0.068 },
+    ]
+    leadNotes.forEach(({ freq, delay, dur, peak }) => {
+      const t0 = now + delay
+      const osc = ctx.createOscillator()
+      const env = ctx.createGain()
+      osc.type = 'square'
+      osc.frequency.setValueAtTime(freq, t0)
+      env.gain.setValueAtTime(0.0001, t0)
+      env.gain.linearRampToValueAtTime(peak, t0 + 0.008)
+      env.gain.setValueAtTime(peak * 0.82, t0 + dur * 0.72)
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur)
+      osc.connect(env)
+      env.connect(lp)
+      osc.start(t0)
+      osc.stop(t0 + dur + 0.015)
+    })
+
+    // Basse triangle chiptune de soutien
+    const bassNotes = [
+      { freq: 261.63, delay: 0.0, dur: 0.26, peak: 0.055 },
+      { freq: 392.0, delay: 0.27, dur: 0.24, peak: 0.055 },
+      { freq: 523.25, delay: 0.53, dur: 0.36, peak: 0.06 },
+    ]
+    bassNotes.forEach(({ freq, delay, dur, peak }) => {
+      const t0 = now + delay
+      const osc = ctx.createOscillator()
+      const env = ctx.createGain()
+      osc.type = 'triangle'
+      osc.frequency.setValueAtTime(freq, t0)
+      env.gain.setValueAtTime(0.0001, t0)
+      env.gain.linearRampToValueAtTime(peak, t0 + 0.012)
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur)
+      osc.connect(env)
+      env.connect(lp)
+      osc.start(t0)
+      osc.stop(t0 + dur + 0.015)
+    })
+  }
+
+  // Son authentique 2006 : clic souris mécanique double-détente + court accès disque dur IDE / CD-ROM
+  playRetroWindowOpen() {
+    const ctx = this._ensureContext()
+    if (!ctx || !this.masterGain || this.muted) return
+
+    const now = ctx.currentTime
+
+    // 1. Double micro-clic mécanique de souris (appui + relâchement)
+    const clickSpecs = [
+      { delay: 0.0, freq: 2450, peak: 0.095, dur: 0.016 },
+      { delay: 0.044, freq: 3200, peak: 0.068, dur: 0.014 },
+    ]
+    clickSpecs.forEach(({ delay, freq, peak, dur }) => {
+      const t0 = now + delay
+      const osc = ctx.createOscillator()
+      const hp = ctx.createBiquadFilter()
+      const env = ctx.createGain()
+      osc.type = 'square'
+      osc.frequency.setValueAtTime(freq, t0)
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.35, t0 + dur)
+      hp.type = 'highpass'
+      hp.frequency.setValueAtTime(1100, t0)
+      env.gain.setValueAtTime(0.0001, t0)
+      env.gain.linearRampToValueAtTime(peak, t0 + 0.002)
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur)
+      osc.connect(hp)
+      hp.connect(env)
+      env.connect(this.masterGain)
+      osc.start(t0)
+      osc.stop(t0 + dur + 0.008)
+    })
+
+    // 2. Courte rafale de lecture tête disque dur IDE (crépitements mécaniques 0.07s -> 0.36s)
+    const seekOffsets = [0.075, 0.118, 0.146, 0.195, 0.232, 0.285, 0.325]
+    seekOffsets.forEach((off, idx) => {
+      const t0 = now + off
+      const dur = 0.022
+      const bufSize = Math.max(64, Math.floor(ctx.sampleRate * dur))
+      const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate)
+      const ch = buf.getChannelData(0)
+      for (let i = 0; i < bufSize; i += 1) {
+        const envShape = Math.sin((i / bufSize) * Math.PI)
+        ch[i] = (Math.random() * 2 - 1) * envShape
+      }
+      const src = ctx.createBufferSource()
+      src.buffer = buf
+      const bp = ctx.createBiquadFilter()
+      bp.type = 'bandpass'
+      bp.frequency.setValueAtTime(1250 + (idx % 3) * 340, t0)
+      bp.Q.setValueAtTime(4.2, t0)
+      const gain = ctx.createGain()
+      gain.gain.setValueAtTime(0.0001, t0)
+      gain.gain.linearRampToValueAtTime(0.055, t0 + 0.004)
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur)
+      src.connect(bp)
+      bp.connect(gain)
+      gain.connect(this.masterGain)
+      src.start(t0)
+      src.stop(t0 + dur + 0.006)
+    })
+
+    // 3. Léger ronronnement moteur 5400 tr/min bref
+    const hum = ctx.createOscillator()
+    const humEnv = ctx.createGain()
+    hum.type = 'sawtooth'
+    hum.frequency.setValueAtTime(182, now + 0.06)
+    hum.frequency.linearRampToValueAtTime(196, now + 0.24)
+    hum.frequency.linearRampToValueAtTime(174, now + 0.42)
+    const humLp = ctx.createBiquadFilter()
+    humLp.type = 'lowpass'
+    humLp.frequency.setValueAtTime(420, now + 0.06)
+    humEnv.gain.setValueAtTime(0.0001, now + 0.06)
+    humEnv.gain.linearRampToValueAtTime(0.022, now + 0.14)
+    humEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.44)
+    hum.connect(humLp)
+    humLp.connect(humEnv)
+    humEnv.connect(this.masterGain)
+    hum.start(now + 0.06)
+    hum.stop(now + 0.46)
   }
 
   playOpenArchive() {
@@ -1112,6 +1522,31 @@ class ProceduralSoundEngine {
       osc.start(t0)
       osc.stop(t0 + dur + 0.01)
     })
+  }
+
+  // Clic sec de roue de la fortune / cliquet casino (100 % Web Audio, respecte setMuted)
+  playWheelTick(pitch = 1.0) {
+    const ctx = this._ensureContext()
+    if (!ctx || !this.masterGain || this.muted) return
+
+    const now = ctx.currentTime
+    const osc = ctx.createOscillator()
+    const bp = ctx.createBiquadFilter()
+    const env = ctx.createGain()
+    osc.type = 'triangle'
+    osc.frequency.setValueAtTime(1650 * pitch, now)
+    osc.frequency.exponentialRampToValueAtTime(520 * pitch, now + 0.024)
+    bp.type = 'bandpass'
+    bp.frequency.setValueAtTime(1400 * pitch, now)
+    bp.Q.setValueAtTime(2.0, now)
+    env.gain.setValueAtTime(0.0001, now)
+    env.gain.linearRampToValueAtTime(0.06, now + 0.002)
+    env.gain.exponentialRampToValueAtTime(0.0001, now + 0.026)
+    osc.connect(bp)
+    bp.connect(env)
+    env.connect(this.masterGain)
+    osc.start(now)
+    osc.stop(now + 0.032)
   }
 
   playCardFlip() {
@@ -1301,6 +1736,279 @@ class ProceduralSoundEngine {
     osc2.start(now)
     osc1.stop(now + dur + 0.02)
     osc2.stop(now + dur + 0.02)
+  }
+
+  // Bip d'alerte IoT sobre (CHRONO-NODE S1 dépassement de seuil, respecte setMuted)
+  playIotAlertBeep() {
+    const ctx = this._ensureContext()
+    if (!ctx || !this.masterGain || this.muted) return
+    const now = ctx.currentTime
+    const tones = [
+      { delay: 0.0, freq: 880, dur: 0.09 },
+      { delay: 0.13, freq: 659.25, dur: 0.12 },
+    ]
+    tones.forEach(({ delay, freq, dur }) => {
+      const t0 = now + delay
+      const osc = ctx.createOscillator()
+      const env = ctx.createGain()
+      osc.type = 'triangle'
+      osc.frequency.setValueAtTime(freq, t0)
+      env.gain.setValueAtTime(0.0001, t0)
+      env.gain.linearRampToValueAtTime(0.065, t0 + 0.01)
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + dur)
+      osc.connect(env)
+      env.connect(this.masterGain)
+      osc.start(t0)
+      osc.stop(t0 + dur + 0.01)
+    })
+  }
+
+  // Ricochet métallique sur mur indestructible dans le Dédale Emagresal (-2 s)
+  playLaserRicochet() {
+    const ctx = this._ensureContext()
+    if (!ctx || !this.masterGain || this.muted) return
+    const now = ctx.currentTime
+    const osc = ctx.createOscillator()
+    const env = ctx.createGain()
+    osc.type = 'sawtooth'
+    osc.frequency.setValueAtTime(1850, now)
+    osc.frequency.exponentialRampToValueAtTime(620, now + 0.07)
+    osc.frequency.exponentialRampToValueAtTime(1420, now + 0.16)
+    const bp = ctx.createBiquadFilter()
+    bp.type = 'bandpass'
+    bp.frequency.setValueAtTime(1450, now)
+    bp.Q.setValueAtTime(3.2, now)
+    env.gain.setValueAtTime(0.0001, now)
+    env.gain.linearRampToValueAtTime(0.068, now + 0.006)
+    env.gain.exponentialRampToValueAtTime(0.0001, now + 0.18)
+    osc.connect(bp)
+    bp.connect(env)
+    env.connect(this.masterGain)
+    osc.start(now)
+    osc.stop(now + 0.19)
+  }
+
+  // Effets sonores loufoques / surprenants des portes mutantes du Dédale LaserGame
+  playLaserDoorWacky(kind = 'bonus') {
+    const ctx = this._ensureContext()
+    if (!ctx || !this.masterGain || this.muted) return
+    const now = ctx.currentTime
+
+    if (kind === 'overdrive') {
+      const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5]
+      notes.forEach((freq, i) => {
+        const t0 = now + i * 0.045
+        const osc = ctx.createOscillator()
+        const env = ctx.createGain()
+        osc.type = 'sawtooth'
+        osc.frequency.setValueAtTime(freq, t0)
+        env.gain.setValueAtTime(0.0001, t0)
+        env.gain.linearRampToValueAtTime(0.055, t0 + 0.01)
+        env.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.24)
+        osc.connect(env)
+        env.connect(this.masterGain)
+        osc.start(t0)
+        osc.stop(t0 + 0.26)
+      })
+      return
+    }
+
+    if (kind === 'invert' || kind === 'surprise') {
+      // Effet « boing / warp » ludique surprenant
+      const osc = ctx.createOscillator()
+      const env = ctx.createGain()
+      osc.type = kind === 'surprise' ? 'square' : 'triangle'
+      osc.frequency.setValueAtTime(kind === 'surprise' ? 280 : 620, now)
+      osc.frequency.exponentialRampToValueAtTime(kind === 'surprise' ? 1140 : 210, now + 0.11)
+      osc.frequency.exponentialRampToValueAtTime(kind === 'surprise' ? 420 : 880, now + 0.24)
+      env.gain.setValueAtTime(0.0001, now)
+      env.gain.linearRampToValueAtTime(0.06, now + 0.012)
+      env.gain.exponentialRampToValueAtTime(0.0001, now + 0.28)
+      osc.connect(env)
+      env.connect(this.masterGain)
+      osc.start(now)
+      osc.stop(now + 0.3)
+      return
+    }
+
+    if (kind === 'malus') {
+      const osc = ctx.createOscillator()
+      const env = ctx.createGain()
+      osc.type = 'sawtooth'
+      osc.frequency.setValueAtTime(340, now)
+      osc.frequency.exponentialRampToValueAtTime(115, now + 0.26)
+      env.gain.setValueAtTime(0.0001, now)
+      env.gain.linearRampToValueAtTime(0.055, now + 0.015)
+      env.gain.exponentialRampToValueAtTime(0.0001, now + 0.28)
+      osc.connect(env)
+      env.connect(this.masterGain)
+      osc.start(now)
+      osc.stop(now + 0.3)
+      return
+    }
+
+    this.playDoorEffect()
+  }
+
+  // Boucle rythmique synthwave légère 100 % Web Audio libre de droits pour Emagresal (coupée par Mute M ou fermeture)
+  startLaserMusic() {
+    if (this.laserMusicTimer !== null) return
+    const ctx = this._ensureContext()
+    if (!ctx || !this.masterGain) return
+
+    const bassPattern = [110, 110, 130.81, 110, 146.83, 146.83, 130.81, 98]
+    const arpPattern = [440, 523.25, 659.25, 783.99, 659.25, 523.25, 587.33, 493.88]
+
+    this.laserMusicTimer = window.setInterval(() => {
+      if (this.muted || !this.ctx || !this.masterGain || this.ctx.state !== 'running') return
+      const now = this.ctx.currentTime
+      const step = this.laserMusicStep
+      this.laserMusicStep = (step + 1) % 16
+
+      // Basse synthwave pulsée (toutes les croches)
+      const bassFreq = bassPattern[Math.floor(step / 2) % bassPattern.length]
+      const bOsc = this.ctx.createOscillator()
+      const bLp = this.ctx.createBiquadFilter()
+      const bEnv = this.ctx.createGain()
+      bOsc.type = 'sawtooth'
+      bOsc.frequency.setValueAtTime(bassFreq, now)
+      bLp.type = 'lowpass'
+      bLp.frequency.setValueAtTime(step % 2 === 0 ? 480 : 290, now)
+      bEnv.gain.setValueAtTime(0.0001, now)
+      bEnv.gain.linearRampToValueAtTime(step % 2 === 0 ? 0.032 : 0.018, now + 0.01)
+      bEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.11)
+      bOsc.connect(bLp)
+      bLp.connect(bEnv)
+      bEnv.connect(this.masterGain)
+      bOsc.start(now)
+      bOsc.stop(now + 0.12)
+
+      // Arpège néon léger sur les temps pairs
+      if (step % 2 === 0) {
+        const arpFreq = arpPattern[(step / 2) % arpPattern.length]
+        const aOsc = this.ctx.createOscillator()
+        const aEnv = this.ctx.createGain()
+        aOsc.type = 'triangle'
+        aOsc.frequency.setValueAtTime(arpFreq, now)
+        aEnv.gain.setValueAtTime(0.0001, now)
+        aEnv.gain.linearRampToValueAtTime(0.018, now + 0.008)
+        aEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.14)
+        aOsc.connect(aEnv)
+        aEnv.connect(this.masterGain)
+        aOsc.start(now)
+        aOsc.stop(now + 0.15)
+      }
+    }, 130)
+  }
+
+  stopLaserMusic() {
+    if (this.laserMusicTimer !== null) {
+      window.clearInterval(this.laserMusicTimer)
+      this.laserMusicTimer = null
+    }
+  }
+
+  // Transition audio courte et fluide à la traversée du Portail Nord (time-warp.mp3 + fallback doux)
+  playPortalCross() {
+    const ctx = this._ensureContext()
+    if (!ctx || !this.masterGain || this.muted) return
+
+    const played = this._playDecodedBuffer('timeWarp', { volume: 0.34, playbackRate: 1.28, fadeIn: 0.012 })
+    if (played && played.gain) {
+      const now = ctx.currentTime
+      played.gain.gain.setValueAtTime(0.34, now + 0.42)
+      played.gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.92)
+      try {
+        played.source.stop(now + 0.96)
+      } catch {
+        // Ignore stop race
+      }
+      return
+    }
+
+    const now = ctx.currentTime
+    const osc = ctx.createOscillator()
+    const env = ctx.createGain()
+    osc.type = 'sine'
+    osc.frequency.setValueAtTime(240, now)
+    osc.frequency.exponentialRampToValueAtTime(680, now + 0.24)
+    osc.frequency.exponentialRampToValueAtTime(340, now + 0.56)
+    env.gain.setValueAtTime(0.0001, now)
+    env.gain.linearRampToValueAtTime(0.07, now + 0.05)
+    env.gain.exponentialRampToValueAtTime(0.0001, now + 0.58)
+    osc.connect(env)
+    env.connect(this.masterGain)
+    osc.start(now)
+    osc.stop(now + 0.6)
+  }
+
+  // Ambiance extérieure douce (souffle d'air + ville futuriste 2046 ou brise crépusculaire 2006 quand z > 13)
+  setExteriorAmbience(active, eraMode = '2046') {
+    const targetEra = active ? eraMode : null
+    if (this.exteriorActiveEra === targetEra) return
+    this.exteriorActiveEra = targetEra
+
+    if (!active) {
+      if (this.exteriorGain && this.ctx) {
+        const now = this.ctx.currentTime
+        try {
+          this.exteriorGain.gain.cancelScheduledValues(now)
+          this.exteriorGain.gain.setTargetAtTime(0.0001, now, 0.25)
+        } catch {
+          // Ignore
+        }
+      }
+      return
+    }
+
+    const ctx = this._ensureContext()
+    if (!ctx || !this.masterGain) return
+
+    if (!this.exteriorGain) {
+      const gain = ctx.createGain()
+      gain.gain.setValueAtTime(0.0001, ctx.currentTime)
+      gain.connect(this.masterGain)
+      this.exteriorGain = gain
+
+      // Souffle d'air filtré continu très doux (0 fichier externe requis)
+      const len = ctx.sampleRate * 2
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate)
+      const data = buf.getChannelData(0)
+      let prev = 0
+      for (let i = 0; i < len; i += 1) {
+        prev = prev * 0.96 + (Math.random() * 2 - 1) * 0.04
+        data[i] = prev * 3.2
+      }
+      const noise = ctx.createBufferSource()
+      noise.buffer = buf
+      noise.loop = true
+      const lp = ctx.createBiquadFilter()
+      lp.type = 'lowpass'
+      lp.frequency.setValueAtTime(520, ctx.currentTime)
+      noise.connect(lp)
+      lp.connect(gain)
+      noise.start(ctx.currentTime)
+      this.exteriorNodes.push(noise, lp, gain)
+
+      // Si le mp3 ville 2046 est déjà décodé, l'ajoute très discrètement en couche de fond
+      const cityBuf = this.buffers.get('city2046Ambience')
+      if (cityBuf) {
+        const citySrc = ctx.createBufferSource()
+        citySrc.buffer = cityBuf
+        citySrc.loop = true
+        const cityGain = ctx.createGain()
+        cityGain.gain.setValueAtTime(0.45, ctx.currentTime)
+        citySrc.connect(cityGain)
+        cityGain.connect(gain)
+        citySrc.start(ctx.currentTime)
+        this.exteriorNodes.push(citySrc, cityGain)
+      }
+    }
+
+    const now = ctx.currentTime
+    const targetVol = eraMode === '2046' ? 0.14 : 0.075
+    this.exteriorGain.gain.cancelScheduledValues(now)
+    this.exteriorGain.gain.setTargetAtTime(targetVol, now, 0.35)
   }
 
   playTeleportWarp() {
