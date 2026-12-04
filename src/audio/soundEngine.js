@@ -170,6 +170,14 @@ class ProceduralSoundEngine {
     return null
   }
 
+  resume() {
+    const ctx = this._ensureContext()
+    if (ctx && ctx.state === 'suspended') {
+      ctx.resume().catch(() => {})
+    }
+    return ctx
+  }
+
   start() {
     const ctx = this._ensureContext()
     if (!ctx || this.ambientStarted) return

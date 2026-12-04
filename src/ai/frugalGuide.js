@@ -1,4 +1,5 @@
 import { EXHIBITS } from '../data/exhibitData'
+import { RETRO_EXHIBITS } from '../data/retroExhibitsData'
 
 // Guide IA Frugal 100 % Offline — BM25 + Expansion Sémantique FR / EN / AR
 // 0 requête réseau, 0 modèle externe, ~14 Ko
@@ -68,58 +69,28 @@ export function tokenize(raw) {
   return tokens
 }
 
-// Base de connaissances locale trilingue indexée sur exhibitData.js + système du musée
+// Base de connaissances locale trilingue indexée sur les 8 œuvres 2046 + 6 pièces rétro 2006 + système du musée
 const KNOWLEDGE_DOCS = [
-  {
-    id: EXHIBITS[0].id,
-    year: '2012',
-    keywords: 'crispr cas9 2012 adn dna gene genome charpentier doudna biotechnologie nobel yaourt كريسبر جينات',
+  ...EXHIBITS.map((ex) => ({
+    id: ex.id,
+    year: ex.year,
+    keywords: `${ex.title} ${ex.subtitle} ${ex.category} ${ex.year} ${ex.quizFact} futur 2046`,
     answers: {
-      fr: `CRISPR-Cas9 (2012, Biotechnologie) — ${EXHIBITS[0].description} Impact : ${EXHIBITS[0].humanImpact} Anecdote : ${EXHIBITS[0].inventorsAnecdote}`,
-      en: 'CRISPR-Cas9 (2012, Biotechnology) — Programmable molecular scissors enabling precise DNA editing. Impact: curative gene therapies for sickle-cell disease and drought-resilient crops. Pioneers: Emmanuelle Charpentier & Jennifer Doudna (2020 Nobel Prize), inspired by bacterial immunity observed in yogurt cultures.',
-      ar: 'كريسبر-كاس9 (2012، التكنولوجيا الحيوية) — مقص جزيئي مبرمج لتعديل الحمض النووي بدقة عالية. الأثر: علاجات جينية للأمراض الوراثية ومحاصيل مقاومة للجفاف. الرائدتان: إيمانويل شاربنتييه وجنيفر دودنا (نوبل الكيمياء 2020).',
+      fr: `${ex.title} (${ex.year}, ${ex.category}) — ${ex.description} Impact : ${ex.humanImpact} Anecdote : ${ex.inventorsAnecdote}`,
+      en: `${ex.title} (${ex.year}, ${ex.category}) — ${ex.subtitle}. ${ex.quizFact}`,
+      ar: `${ex.title} (${ex.year}) — ${ex.subtitle}. ${ex.quizFact}`,
     },
-  },
-  {
-    id: EXHIBITS[1].id,
-    year: '2020',
-    keywords: 'arnm arn mrna 2020 vaccin vaccins vaccine sante health kariko weissman nobel immunitaire لقاح لقاحات صحه',
+  })),
+  ...RETRO_EXHIBITS.map((ex) => ({
+    id: ex.id,
+    year: ex.year,
+    keywords: `${ex.title} ${ex.subtitle} ${ex.category} ${ex.year} ${ex.quizFact} retro 2006 ancien crt mp3 usb disquette linux clapet`,
     answers: {
-      fr: `Vaccins à ARNm (2020, Santé) — ${EXHIBITS[1].description} Impact : ${EXHIBITS[1].humanImpact} Anecdote : ${EXHIBITS[1].inventorsAnecdote}`,
-      en: 'mRNA Vaccines (2020, Health) — Programmable medicine delivering temporary genetic instructions to train immunity without live pathogens. Impact: sub-year global vaccine rollout and personalized cancer immunotherapies. Pioneers: Katalin Karikó & Drew Weissman (2023 Nobel Prize).',
-      ar: 'لقاحات الحمض النووي الريبوزي المرسال ARNm (2020، الصحة) — طب قابل للبرمجة يدرّب المناعة بسرعة دون استخدام فيروس حي. الأثر: تطوير لقاحات في أقل من عام وفتح باب العلاجات المناعية للسرطان. الرائدان: كاتالين كاريكو ودرو وايزمان (نوبل الطب 2023).',
+      fr: `${ex.title} (${ex.year}, Musée Ancien 2006) — ${ex.description} Impact : ${ex.humanImpact} Anecdote : ${ex.inventorsAnecdote}`,
+      en: `${ex.title} (${ex.year}, 2006 Retro Museum) — ${ex.subtitle}. ${ex.quizFact}`,
+      ar: `${ex.title} (${ex.year}، متحف 2006) — ${ex.subtitle}. ${ex.quizFact}`,
     },
-  },
-  {
-    id: EXHIBITS[2].id,
-    year: '2026',
-    keywords: 'ia ai frugale frugal opensource open source 2026 numerique digital sobrieté quantification distillation local offline ذكاء اصطناعي مفتوح',
-    answers: {
-      fr: `IA Frugale & Open-Source (2026, Numérique) — ${EXHIBITS[2].description} Impact : ${EXHIBITS[2].humanImpact} Anecdote : ${EXHIBITS[2].inventorsAnecdote}`,
-      en: 'Frugal & Open-Source AI (2026, Digital) — Compact, auditable, open-weight models running locally via 4-bit quantization and distillation. Impact: offline access to educational and medical assistants while slashing power consumption and preserving data sovereignty.',
-      ar: 'الذكاء الاصطناعي المقتصد ومفتوح المصدر (2026، الرقمنة) — نماذج مدمجة ومفتوحة تعمل محلياً دون اتصال بالإنترنت عبر التكميم والتقطير. الأثر: إتاحة المعرفة بأقل استهلاك للطاقة وحماية خصوصية البيانات.',
-    },
-  },
-  {
-    id: EXHIBITS[3].id,
-    year: '2035',
-    keywords: 'fusion 2035 energie energy climat climate stockage solide battery batterie tokamak rebco supraconducteur اندماج طاقه بطاريه',
-    answers: {
-      fr: `Fusion Compacte & Stockage Solide (2035, Climat & Énergie) — ${EXHIBITS[3].description} Impact : ${EXHIBITS[3].humanImpact} Anecdote : ${EXHIBITS[3].inventorsAnecdote}`,
-      en: 'Compact Fusion & Solid-State Storage (2035, Climate & Energy) — High-temperature superconducting magnets (REBCO) paired with critical-metal-free solid-state sodium batteries. Impact: clean decentralized baseload power stabilizing local grids without fossil fuels.',
-      ar: 'الاندماج المدمج والتخزين الصلب (2035، المناخ والطاقة) — مفاعلات اندماج مدمجة بمغناطيسات فائقة التوصيل مع بطاريات صلبة آمنة. الأثر: طاقة نظيفة لامركزية مستمرة تنهي الاعتماد على الوقود الأحفوري.',
-    },
-  },
-  {
-    id: EXHIBITS[4].id,
-    year: '2044',
-    keywords: 'biomateriaux 2044 beton concrete mycelium autocicatrisant healing architecture villes cities carbone co2 jonkers مواد حيويه عماره كربون',
-    answers: {
-      fr: `Bio-Matériaux Auto-Cicatrisants (2044, Architecture) — ${EXHIBITS[4].description} Impact : ${EXHIBITS[4].humanImpact} Anecdote : ${EXHIBITS[4].inventorsAnecdote}`,
-      en: 'Self-Healing Bio-Materials (2044, Architecture) — Living bacterial bio-concrete and mycelium composites that seal micro-cracks while sequestering atmospheric CO₂. Impact: turning cities into carbon-negative, multi-century regenerative ecosystems.',
-      ar: 'المواد الحيوية ذاتية الالتئام (2044، العمارة) — خرسانة حيوية ومركبات فطرية تُصلح شقوقها تلقائياً وتمتص ثاني أكسيد الكربون. الأثر: تحويل المدن إلى أنظمة عمرانية متجددة ذات أثر كربوني سلبي.',
-    },
-  },
+  })),
   {
     id: 'ARCH-SYS-000',
     year: '2046',

@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useArchiveStore } from '../../store/useArchiveStore'
-import { PORTAL_QUIZ_PASS_PERCENT, PORTAL_QUIZ_QUESTIONS } from '../../data/portalQuizData'
+import { PORTAL_QUIZ_PASS_PERCENT, getQuizConfig } from '../../data/portalQuizData'
 import { soundEngine } from '../../audio/soundEngine'
 
 const OPTION_LETTERS = ['A', 'B', 'C', 'D']
@@ -10,13 +10,20 @@ export function PortalQuizModal() {
   const titleId = useId()
 
   const portalQuizOpen = useArchiveStore((state) => state.portalQuizOpen)
-  const quizBestScore = useArchiveStore((state) => state.quizBestScore)
+  const quizStage = useArchiveStore((state) => state.quizStage)
+  const quiz1BestScore = useArchiveStore((state) => state.quiz1BestScore)
+  const quiz2BestScore = useArchiveStore((state) => state.quiz2BestScore)
   const closePortalQuiz = useArchiveStore((state) => state.closePortalQuiz)
   const submitPortalQuiz = useArchiveStore((state) => state.submitPortalQuiz)
 
   const [step, setStep] = useState(0)
   const [answers, setAnswers] = useState([])
   const [finished, setFinished] = useState(false)
+
+  const quizConfig = getQuizConfig(quizStage)
+  const questions = quizConfig.questions
+  const isRetro2006 = quizConfig.stage === '2006'
+  const stageBestScore = isRetro2006 ? quiz2BestScore : quiz1BestScore
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -73,6 +80,7 @@ export function PortalQuizModal() {
   const handleClose = () => {
     const dialog = dialogRef.current
     if (dialog) {
+      if (dialog.open) return
       dialog.returnValue = ''
     }
     resetQuiz()
@@ -84,27 +92,30 @@ export function PortalQuizModal() {
     nextAnswers[step] = optionIndex
     setAnswers(nextAnswers)
 
-    if (step + 1 < PORTAL_QUIZ_QUESTIONS.length) {
+    if (step + 1 < questions.length) {
       setStep(step + 1)
       return
     }
 
-    // Dernière question répondue -> calcul du score et mise à jour du store
-    const correctCount = PORTAL_QUIZ_QUESTIONS.reduce(
+    const correctCount = questions.reduce(
       (acc, q, idx) => (nextAnswers[idx] === q.correctIndex ? acc + 1 : acc),
       0,
     )
-    const scorePercent = Math.round((correctCount / PORTAL_QUIZ_QUESTIONS.length) * 100)
+    const scorePercent = Math.round((correctCount / questions.length) * 100)
     setFinished(true)
-    submitPortalQuiz(scorePercent)
+    submitPortalQuiz(scorePercent, quizConfig.stage)
     if (scorePercent >= PORTAL_QUIZ_PASS_PERCENT) {
-      soundEngine.playOpenArchive()
+      if (quizConfig.stage === '2006') {
+        resetQuiz()
+      } else {
+        soundEngine.playOpenArchive()
+      }
     }
   }
 
-  const totalQuestions = PORTAL_QUIZ_QUESTIONS.length
-  const currentQuestion = PORTAL_QUIZ_QUESTIONS[step]
-  const correctCount = PORTAL_QUIZ_QUESTIONS.reduce(
+  const totalQuestions = questions.length
+  const currentQuestion = questions[step]
+  const correctCount = questions.reduce(
     (acc, q, idx) => (answers[idx] === q.correctIndex ? acc + 1 : acc),
     0,
   )
@@ -114,17 +125,20 @@ export function PortalQuizModal() {
   return (
     <dialog
       ref={dialogRef}
-      className="archive-dialog portal-quiz-dialog"
+      className={`archive-dialog portal-quiz-dialog ${
+        isRetro2006 ? 'portal-quiz-dialog--retro2006' : ''
+      }`}
       aria-labelledby={titleId}
       closedby="any"
       onClose={handleClose}
+      data-quiz-stage={quizConfig.stage}
     >
       {portalQuizOpen && (
         <section className="archive-sheet portal-quiz-sheet">
           <header className="archive-sheet__header portal-quiz-header">
             <div className="portal-quiz-header__top">
               <div className="archive-sheet__eyebrow">
-                <span className="archive-tag">PORTAIL NORD // CONTRÔLE DE COHÉRENCE</span>
+                <span className="archive-tag">{quizConfig.eyebrow}</span>
                 <span className="archive-divider" aria-hidden="true">
                   /
                 </span>
@@ -140,18 +154,15 @@ export function PortalQuizModal() {
             </div>
 
             <h1 id={titleId} className="archive-sheet__title">
-              QCM d&apos;Accès — Porte Nord
+              {quizConfig.title}
             </h1>
-            <p className="archive-sheet__subtitle">
-              Validez vos connaissances sur les cinq percées de 2012–2044 pour déverrouiller le
-              Portail Nord vers la Salle 2.
-            </p>
+            <p className="archive-sheet__subtitle">{quizConfig.subtitle}</p>
           </header>
 
           {!finished && currentQuestion ? (
             <div className="archive-sheet__body portal-quiz-body">
               <div className="portal-quiz-progress" aria-hidden="true">
-                {PORTAL_QUIZ_QUESTIONS.map((q, idx) => (
+                {questions.map((q, idx) => (
                   <span
                     key={q.id}
                     className={`portal-quiz-progress__seg ${
@@ -202,14 +213,12 @@ export function PortalQuizModal() {
                   {scorePercent} % — {correctCount} / {totalQuestions}
                 </div>
                 <div className="portal-quiz-status">
-                  {isPassed
-                    ? 'ACCÈS ACCORDÉ — PORTE NORD DÉVERROUILLÉE'
-                    : 'SEUIL NON ATTEINT (80 % REQUIS)'}
+                  {isPassed ? quizConfig.passBanner : 'SEUIL NON ATTEINT (80 % REQUIS)'}
                 </div>
               </div>
 
               <ul className="portal-quiz-recap">
-                {PORTAL_QUIZ_QUESTIONS.map((q, idx) => {
+                {questions.map((q, idx) => {
                   const chosen = answers[idx]
                   const ok = chosen === q.correctIndex
                   return (
@@ -241,7 +250,7 @@ export function PortalQuizModal() {
 
           <footer className="archive-sheet__footer portal-quiz-footer">
             <span className="archive-sheet__hint">
-              {quizBestScore > 0 ? `MEILLEUR SCORE : ${quizBestScore} %` : 'RACCOURCI : [Q]'}
+              {stageBestScore > 0 ? `MEILLEUR SCORE : ${stageBestScore} %` : 'RACCOURCI : [Q]'}
             </span>
 
             <div className="archive-footer-actions">
@@ -265,7 +274,10 @@ export function PortalQuizModal() {
                 <button
                   type="button"
                   className="portal-quiz-success-btn"
-                  onClick={handleClose}
+                  onClick={() => {
+                    resetQuiz()
+                    closePortalQuiz()
+                  }}
                   autoFocus
                 >
                   RETOURNER AU MUSÉE

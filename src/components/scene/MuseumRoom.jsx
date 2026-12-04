@@ -110,7 +110,7 @@ const CONDUIT_Y = 0.012
 const CONDUIT_IDLE_COLOR = new THREE.Color('#a48d67') // 2046 : laiton brossé au repos
 const CONDUIT_ACTIVE_COLOR = new THREE.Color(0.22, 1.68, 1.48) // Cyan-menthe HDR -> Bloom
 
-// Palettes CHRONO-SHIFT 2046 (Atrium Solaire) <-> 2026 (Faille Cyber-Archive) pré-allouées (0 alloc/frame)
+// Palettes MUSÉE DU FUTUR 2046 (Atrium Solaire) <-> MUSÉE ANCIEN 2006 (Classique Chaleureux, Zéro Sci-Fi) pré-allouées (0 alloc/frame)
 const ERA_2046 = {
   bg: new THREE.Color('#b8cde3'),
   fog: new THREE.Color('#d6e1ec'),
@@ -134,33 +134,73 @@ const ERA_2046 = {
   ringB: new THREE.Color(0.32, 1.48, 1.75),
 }
 
-const ERA_2026 = {
-  bg: new THREE.Color('#040916'),
-  fog: new THREE.Color('#060f22'),
-  wall: new THREE.Color('#0d1628'),
-  ceiling: new THREE.Color('#070d1a'),
-  pillar: new THREE.Color('#132138'),
-  brass: new THREE.Color('#1d5685'),
-  plinth: new THREE.Color('#111b2e'),
-  floor: new THREE.Color('#0a1222'),
-  sanctuaryFloor: new THREE.Color('#0b1424'),
-  stripEmissive: new THREE.Color('#00cfff'),
-  ambient: new THREE.Color('#3b7ec4'),
-  hemiSky: new THREE.Color('#123a68'),
-  hemiGround: new THREE.Color('#050812'),
-  dirLight: new THREE.Color('#66ccff'),
-  fill1: new THREE.Color('#12bfff'),
-  fill2: new THREE.Color('#f59e0b'),
-  dustA: new THREE.Color(1.85, 1.15, 0.25),
-  dustB: new THREE.Color(0.18, 1.95, 2.25),
-  ringA: new THREE.Color(1.9, 1.12, 0.24),
-  ringB: new THREE.Color(0.16, 1.92, 2.25),
+const ERA_2006 = {
+  bg: new THREE.Color('#cfc0aa'),
+  fog: new THREE.Color('#dfd2be'),
+  wall: new THREE.Color('#ece3d3'),
+  ceiling: new THREE.Color('#dfd5c4'),
+  pillar: new THREE.Color('#6b5540'),
+  brass: new THREE.Color('#9c794a'),
+  plinth: new THREE.Color('#5a4634'),
+  floor: new THREE.Color('#b69268'),
+  sanctuaryFloor: new THREE.Color('#c9baa3'),
+  stripEmissive: new THREE.Color('#ffe0b5'),
+  ambient: new THREE.Color('#f7ecd9'),
+  hemiSky: new THREE.Color('#fff1da'),
+  hemiGround: new THREE.Color('#8e7052'),
+  dirLight: new THREE.Color('#ffdfba'),
+  fill1: new THREE.Color('#ffd6a5'),
+  fill2: new THREE.Color('#ffe6c4'),
+  dustA: new THREE.Color(1.0, 0.9, 0.7),
+  dustB: new THREE.Color(1.0, 0.9, 0.7),
+  ringA: new THREE.Color(1.0, 0.85, 0.6),
+  ringB: new THREE.Color(1.0, 0.85, 0.6),
 }
 
-const _amberPulseColor = new THREE.Color()
-const _dustColorA = new THREE.Color()
-const _dustColorB = new THREE.Color()
-const _ringLerpColor = new THREE.Color()
+function createRetroOakFloorTexture() {
+  if (typeof document === 'undefined') return null
+  const canvas = document.createElement('canvas')
+  canvas.width = 512
+  canvas.height = 512
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return null
+
+  ctx.fillStyle = '#a8845c'
+  ctx.fillRect(0, 0, 512, 512)
+
+  const rows = 8
+  const plankH = 512 / rows
+  for (let r = 0; r < rows; r += 1) {
+    const offset = (r % 2) * 128
+    for (let c = -1; c < 3; c += 1) {
+      const px = c * 256 + offset
+      const py = r * plankH
+      const shade = ((r * 7 + c * 13) % 5 - 2) * 7
+      ctx.fillStyle = `rgb(${168 + shade}, ${132 + Math.round(shade * 0.8)}, ${92 + Math.round(shade * 0.6)})`
+      ctx.fillRect(px + 1, py + 1, 254, plankH - 2)
+
+      ctx.strokeStyle = 'rgba(72, 48, 28, 0.14)'
+      ctx.lineWidth = 1
+      for (let g = 1; g < 5; g += 1) {
+        const gy = py + g * (plankH / 5)
+        ctx.beginPath()
+        ctx.moveTo(px + 2, gy)
+        ctx.lineTo(px + 252, gy + (g % 2 === 0 ? 1.5 : -1.5))
+        ctx.stroke()
+      }
+      ctx.strokeStyle = 'rgba(58, 38, 20, 0.32)'
+      ctx.strokeRect(px + 0.5, py + 0.5, 255, plankH - 1)
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas)
+  tex.colorSpace = THREE.SRGBColorSpace
+  tex.wrapS = THREE.RepeatWrapping
+  tex.wrapT = THREE.RepeatWrapping
+  tex.repeat.set(7, 7)
+  tex.anisotropy = 4
+  return tex
+}
 
 const CEILING_RING_CONFIGS = [
   { y: 5.56, r: 4.15, speedY: 0.14, tiltX: 0.055, tiltZ: 0.035, isPrimary: true },
@@ -181,31 +221,46 @@ function makeConduitSegment(exhibitId, x1, z1, x2, z2) {
   }
 }
 
-function createLockedDoorLabelTexture() {
+function createLockedDoorLabelTexture(isRetro2006 = false) {
   const canvas = document.createElement('canvas')
   canvas.width = 512
   canvas.height = 128
   const ctx = canvas.getContext('2d')
   if (!ctx) return null
 
-  ctx.fillStyle = 'rgba(13, 20, 32, 0.92)'
-  ctx.fillRect(0, 0, 512, 128)
+  if (isRetro2006) {
+    ctx.fillStyle = '#f3ebdc'
+    ctx.fillRect(0, 0, 512, 128)
+    ctx.strokeStyle = '#8b6840'
+    ctx.lineWidth = 4
+    ctx.strokeRect(5, 5, 502, 118)
+    ctx.font = '700 18px "IBM Plex Mono", Consolas, monospace'
+    ctx.fillStyle = '#5c4126'
+    ctx.textAlign = 'center'
+    ctx.fillText('MUSÉE ANCIEN 2006 · SORTIE VERS 2026', 256, 48)
+    ctx.font = '600 16px "IBM Plex Mono", Consolas, monospace'
+    ctx.fillStyle = '#251e18'
+    ctx.fillText('VALIDER LE QCM 2 [Q] OU [E] (80 % MIN.)', 256, 86)
+  } else {
+    ctx.fillStyle = 'rgba(13, 20, 32, 0.92)'
+    ctx.fillRect(0, 0, 512, 128)
 
-  ctx.strokeStyle = 'rgba(218, 168, 86, 0.85)'
-  ctx.lineWidth = 2
-  ctx.strokeRect(4, 4, 504, 120)
+    ctx.strokeStyle = 'rgba(218, 168, 86, 0.85)'
+    ctx.lineWidth = 2
+    ctx.strokeRect(4, 4, 504, 120)
 
-  ctx.fillStyle = '#daa856'
-  ctx.fillRect(4, 4, 504, 5)
+    ctx.fillStyle = '#daa856'
+    ctx.fillRect(4, 4, 504, 5)
 
-  ctx.font = '600 18px "IBM Plex Mono", Consolas, monospace'
-  ctx.fillStyle = '#f0c574'
-  ctx.textAlign = 'center'
-  ctx.fillText('PORTAIL NORD · ACCÈS SALLE 2', 256, 48)
+    ctx.font = '600 18px "IBM Plex Mono", Consolas, monospace'
+    ctx.fillStyle = '#f0c574'
+    ctx.textAlign = 'center'
+    ctx.fillText('PORTAIL NORD · ACCÈS SALLE 2', 256, 48)
 
-  ctx.font = '600 17px "IBM Plex Mono", Consolas, monospace'
-  ctx.fillStyle = '#f5f1e8'
-  ctx.fillText('VERROUILLÉ — QCM [Q] OU [E] (80 % REQUIS)', 256, 86)
+    ctx.font = '600 17px "IBM Plex Mono", Consolas, monospace'
+    ctx.fillStyle = '#f5f1e8'
+    ctx.fillText('VERROUILLÉ — QCM 1 [Q] OU [E] (80 % REQUIS)', 256, 86)
+  }
 
   const texture = new THREE.CanvasTexture(canvas)
   texture.colorSpace = THREE.SRGBColorSpace
@@ -236,7 +291,6 @@ export function MuseumRoom() {
   const fillLight1Ref = useRef(null)
   const fillLight2Ref = useRef(null)
   const eraBlendRef = useRef(0)
-  const lastDustEraRef = useRef(-1)
 
   const museumRootRef = useRef(null)
   const portalGroupRef = useRef(null)
@@ -251,48 +305,53 @@ export function MuseumRoom() {
   const portalUnlocked = useArchiveStore((state) => state.portalUnlocked)
   const discoveredIds = useArchiveStore((state) => state.discoveredIds)
   const bedroomIntroActive = useArchiveStore((state) => state.bedroomIntroActive)
+  const eraMode = useArchiveStore((state) => state.eraMode)
   const openEpilogue = useArchiveStore((state) => state.openEpilogue)
   const triggerEnding2006 = useArchiveStore((state) => state.triggerEnding2006)
   const openPortalQuiz = useArchiveStore((state) => state.openPortalQuiz)
   const setHoveredExhibit = useArchiveStore((state) => state.setHoveredExhibit)
 
+  const isRetro2006 = eraMode === '2006'
+
   const lockedPortalHoverData = useMemo(
-    () => ({
-      id: 'PORTAIL NORD',
-      title: "QCM d'accès Salle 2 (80 % min.)",
-      isLockedPortal: true,
-    }),
-    [],
+    () =>
+      isRetro2006
+        ? {
+            id: 'SORTIE 2006',
+            title: 'QCM 2 — Archives 2006 (80 % min.)',
+            isLockedPortal: true,
+          }
+        : {
+            id: 'PORTAIL NORD',
+            title: "QCM 1 d'accès Salle 2 (80 % min.)",
+            isLockedPortal: true,
+          },
+    [isRetro2006],
   )
   const lockedPortalUserData = useMemo(
     () => ({ isLockedPortal: true, portalData: lockedPortalHoverData }),
     [lockedPortalHoverData],
   )
 
-  const conduitSegments = useMemo(
-    () => [
-      makeConduitSegment('ARC-2012-001', 0, -1.58, 0, -9.95),
-      makeConduitSegment('ARC-2020-002', -3.92, -5.5, -0.75, -5.5),
-      makeConduitSegment('ARC-2020-002', -0.75, -5.5, -0.75, -9.95),
-      makeConduitSegment('ARC-2026-003', 3.92, -5.5, 0.75, -5.5),
-      makeConduitSegment('ARC-2026-003', 0.75, -5.5, 0.75, -9.95),
-      makeConduitSegment('ARC-2035-004', -3.92, 5.5, -2.3, 5.5),
-      makeConduitSegment('ARC-2035-004', -2.3, 5.5, -2.3, -8.4),
-      makeConduitSegment('ARC-2035-004', -2.3, -8.4, -1.4, -8.4),
-      makeConduitSegment('ARC-2035-004', -1.4, -8.4, -1.4, -9.95),
-      makeConduitSegment('ARC-2044-005', 3.92, 5.5, 2.3, 5.5),
-      makeConduitSegment('ARC-2044-005', 2.3, 5.5, 2.3, -8.4),
-      makeConduitSegment('ARC-2044-005', 2.3, -8.4, 1.4, -8.4),
-      makeConduitSegment('ARC-2044-005', 1.4, -8.4, 1.4, -9.95),
-      // Linteau lumineux du portail Nord intégré dans le même InstancedMesh (-2 draw calls)
-      {
-        exhibitId: '__PORTAL_LINTEL__',
-        pos: [0, PORTAL_HEIGHT + 0.02, -HALF_SIZE + 0.39],
-        scale: [PORTAL_WIDTH + 0.14, 0.07, 0.07],
-      },
-    ],
-    [],
-  )
+  const conduitSegments = useMemo(() => {
+    const segs = []
+    EXHIBITS.forEach((ex) => {
+      const [exX, , exZ] = ex.position
+      const busX = exX < 0 ? -1.45 : 1.45
+      const edgeX = exX < 0 ? exX + 1.1 : exX - 1.1
+      segs.push(makeConduitSegment(ex.id, edgeX, exZ, busX, exZ))
+    })
+    // Deux collecteurs longitudinaux propres vers le Portail Nord
+    segs.push(makeConduitSegment(EXHIBITS[0].id, -1.45, 4.8, -1.45, -9.95))
+    segs.push(makeConduitSegment(EXHIBITS[1].id, 1.45, 4.8, 1.45, -9.95))
+    // Linteau lumineux du portail Nord intégré dans le même InstancedMesh
+    segs.push({
+      exhibitId: '__PORTAL_LINTEL__',
+      pos: [0, PORTAL_HEIGHT + 0.02, -HALF_SIZE + 0.39],
+      scale: [PORTAL_WIDTH + 0.14, 0.07, 0.07],
+    })
+    return segs
+  }, [])
 
   const monolithHoverData = useMemo(
     () => ({
@@ -519,35 +578,35 @@ export function MuseumRoom() {
       conduitsRef.current.instanceMatrix.needsUpdate = true
     }
 
-    // Matrices des 5 socles en marbre clair, 5 cônes de projection et 10 anneaux fixes de socles
+    // Matrices des 8 socles en marbre clair 2046, 8 cônes de projection et 16 anneaux fixes de socles
     if (plinthsRef.current && ringsRef.current) {
       EXHIBITS.forEach((ex, index) => {
         const [exX, exY, exZ] = ex.position
         dummy.position.set(exX, exY, exZ)
         dummy.rotation.set(0, 0, 0)
-        dummy.scale.set(1, 1, 1)
+        dummy.scale.set(0.84, 0.94, 0.84)
         dummy.updateMatrix()
         plinthsRef.current.setMatrixAt(index, dummy.matrix)
 
         if (conesRef.current) {
-          dummy.position.set(exX, exY + 1.98, exZ)
+          dummy.position.set(exX, exY + 1.9, exZ)
           dummy.rotation.set(0, 0, 0)
-          dummy.scale.set(1, 1, 1)
+          dummy.scale.set(0.84, 0.94, 0.84)
           dummy.updateMatrix()
           conesRef.current.setMatrixAt(index, dummy.matrix)
         }
 
-        // 0..4 : Anneau lumineux supérieur du socle (r = 0.93)
-        dummy.position.set(exX, exY + 1.13, exZ)
+        // 0..7 : Anneau lumineux supérieur du socle (r = 0.78)
+        dummy.position.set(exX, exY + 1.07, exZ)
         dummy.rotation.set(Math.PI / 2, 0, 0)
-        dummy.scale.set(0.93, 0.93, 1.2)
+        dummy.scale.set(0.78, 0.78, 1.1)
         dummy.updateMatrix()
         ringsRef.current.setMatrixAt(index, dummy.matrix)
 
-        // 5..9 : Anneau laiton/accent de base du socle (r = 1.40)
-        dummy.position.set(exX, exY + 0.24, exZ)
+        // 8..15 : Anneau laiton/accent de base du socle (r = 1.18)
+        dummy.position.set(exX, exY + 0.22, exZ)
         dummy.rotation.set(Math.PI / 2, 0, 0)
-        dummy.scale.set(1.4, 1.4, 0.9)
+        dummy.scale.set(1.18, 1.18, 0.85)
         dummy.updateMatrix()
         ringsRef.current.setMatrixAt(EXHIBITS.length + index, dummy.matrix)
       })
@@ -780,7 +839,27 @@ export function MuseumRoom() {
   const doorRimColor = useMemo(() => new THREE.Color('#ffe09c'), [])
   const monolithColor = useMemo(() => new THREE.Color('#14b898'), [])
   const monolithRimColor = useMemo(() => new THREE.Color('#a8ffe8'), [])
-  const lockedLabelTexture = useMemo(() => createLockedDoorLabelTexture(), [])
+  const lockedLabelTexture = useMemo(() => createLockedDoorLabelTexture(isRetro2006), [isRetro2006])
+  const retroOakTex = useMemo(() => createRetroOakFloorTexture(), [])
+  const retroFloorMaterial = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        map: retroOakTex,
+        color: '#d8c4a8',
+        roughness: 0.64,
+        metalness: 0.04,
+      }),
+    [retroOakTex],
+  )
+  const retroDoorMaterial = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: '#5a4431',
+        roughness: 0.62,
+        metalness: 0.14,
+      }),
+    [],
+  )
 
   useEffect(() => {
     return () => {
@@ -795,7 +874,9 @@ export function MuseumRoom() {
       plinthMaterial.dispose()
       coneMaterial.dispose()
       debrisMaterial.dispose()
-      lockedLabelTexture?.dispose()
+      retroOakTex?.dispose()
+      retroFloorMaterial.dispose()
+      retroDoorMaterial.dispose()
     }
   }, [
     wallMaterial,
@@ -809,8 +890,16 @@ export function MuseumRoom() {
     plinthMaterial,
     coneMaterial,
     debrisMaterial,
-    lockedLabelTexture,
+    retroOakTex,
+    retroFloorMaterial,
+    retroDoorMaterial,
   ])
+
+  useEffect(() => {
+    return () => {
+      lockedLabelTexture?.dispose()
+    }
+  }, [lockedLabelTexture])
 
   // Animation 60 FPS : CHRONO-SHIFT 2046<->2026 temps réel, porte, anneaux, poussières (0 setState, 0 alloc)
   useFrame((state, delta) => {
@@ -831,7 +920,8 @@ export function MuseumRoom() {
     const elapsed = state.clock.elapsedTime
     const dt = Math.min(delta, 0.05)
     const targetOpen = storeState.portalUnlocked ? 1 : 0
-    const targetEra = storeState.eraMode === '2026' ? 1 : 0
+    const isRetroNow = storeState.eraMode === '2006'
+    const targetEra = isRetroNow ? 1 : 0
     const cPhase = storeState.collapsePhase
     const isCollapsing = cPhase !== 'idle'
     const cSec =
@@ -839,77 +929,67 @@ export function MuseumRoom() {
         ? Math.max(0, (performance.now() - storeState.collapseStartedAt) / 1000)
         : 0
 
-    // Transition fluide 2046 (0) <-> 2026 (1) (instantanée lors du respawn en 2026)
+    // Transition fluide 2046 (0 = Futur Lumineux) <-> 2006 (1 = Musée Classique Chaleureux)
     if (cPhase === 'respawn') {
       eraBlendRef.current = 1
     } else {
-      eraBlendRef.current = THREE.MathUtils.damp(eraBlendRef.current, targetEra, 5.4, dt)
+      eraBlendRef.current = THREE.MathUtils.damp(eraBlendRef.current, targetEra, 6.2, dt)
     }
     const era = eraBlendRef.current
 
     if (state.scene.background && state.scene.background.isColor) {
-      state.scene.background.lerpColors(ERA_2046.bg, ERA_2026.bg, era)
+      state.scene.background.lerpColors(ERA_2046.bg, ERA_2006.bg, era)
     }
     if (state.scene.fog) {
-      state.scene.fog.color.lerpColors(ERA_2046.fog, ERA_2026.fog, era)
-      state.scene.fog.near = THREE.MathUtils.lerp(18, 6.5, era)
-      state.scene.fog.far = THREE.MathUtils.lerp(52, 25, era)
+      state.scene.fog.color.lerpColors(ERA_2046.fog, ERA_2006.fog, era)
+      state.scene.fog.near = THREE.MathUtils.lerp(18, 16, era)
+      state.scene.fog.far = THREE.MathUtils.lerp(52, 46, era)
     }
 
     if (ambientLightRef.current) {
-      ambientLightRef.current.intensity = THREE.MathUtils.lerp(0.76, 0.28, era)
-      ambientLightRef.current.color.lerpColors(ERA_2046.ambient, ERA_2026.ambient, era)
+      ambientLightRef.current.intensity = THREE.MathUtils.lerp(0.76, 0.82, era)
+      ambientLightRef.current.color.lerpColors(ERA_2046.ambient, ERA_2006.ambient, era)
     }
     if (hemiLightRef.current) {
-      hemiLightRef.current.intensity = THREE.MathUtils.lerp(1.28, 0.5, era)
-      hemiLightRef.current.color.lerpColors(ERA_2046.hemiSky, ERA_2026.hemiSky, era)
-      hemiLightRef.current.groundColor.lerpColors(ERA_2046.hemiGround, ERA_2026.hemiGround, era)
+      hemiLightRef.current.intensity = THREE.MathUtils.lerp(1.28, 1.15, era)
+      hemiLightRef.current.color.lerpColors(ERA_2046.hemiSky, ERA_2006.hemiSky, era)
+      hemiLightRef.current.groundColor.lerpColors(ERA_2046.hemiGround, ERA_2006.hemiGround, era)
     }
     if (dirLightRef.current) {
-      dirLightRef.current.intensity = THREE.MathUtils.lerp(1.95, 0.48, era)
-      dirLightRef.current.color.lerpColors(ERA_2046.dirLight, ERA_2026.dirLight, era)
+      dirLightRef.current.intensity = THREE.MathUtils.lerp(1.95, 1.65, era)
+      dirLightRef.current.color.lerpColors(ERA_2046.dirLight, ERA_2006.dirLight, era)
     }
     if (fillLight1Ref.current) {
-      fillLight1Ref.current.intensity = THREE.MathUtils.lerp(10, 15, era)
-      fillLight1Ref.current.color.lerpColors(ERA_2046.fill1, ERA_2026.fill1, era)
+      fillLight1Ref.current.intensity = THREE.MathUtils.lerp(10, 14, era)
+      fillLight1Ref.current.color.lerpColors(ERA_2046.fill1, ERA_2006.fill1, era)
     }
     if (fillLight2Ref.current) {
-      fillLight2Ref.current.intensity = THREE.MathUtils.lerp(10, 13, era)
-      fillLight2Ref.current.color.lerpColors(ERA_2046.fill2, ERA_2026.fill2, era)
+      fillLight2Ref.current.intensity = THREE.MathUtils.lerp(10, 14, era)
+      fillLight2Ref.current.color.lerpColors(ERA_2046.fill2, ERA_2006.fill2, era)
     }
 
-    wallMaterial.color.lerpColors(ERA_2046.wall, ERA_2026.wall, era)
-    ceilingMaterial.color.lerpColors(ERA_2046.ceiling, ERA_2026.ceiling, era)
-    pillarMaterial.color.lerpColors(ERA_2046.pillar, ERA_2026.pillar, era)
-    brassMaterial.color.lerpColors(ERA_2046.brass, ERA_2026.brass, era)
-    plinthMaterial.color.lerpColors(ERA_2046.plinth, ERA_2026.plinth, era)
-    sanctuaryFloorMaterial.color.lerpColors(ERA_2046.sanctuaryFloor, ERA_2026.sanctuaryFloor, era)
-    stripMaterial.emissive.lerpColors(ERA_2046.stripEmissive, ERA_2026.stripEmissive, era)
+    wallMaterial.color.lerpColors(ERA_2046.wall, ERA_2006.wall, era)
+    ceilingMaterial.color.lerpColors(ERA_2046.ceiling, ERA_2006.ceiling, era)
+    pillarMaterial.color.lerpColors(ERA_2046.pillar, ERA_2006.pillar, era)
+    brassMaterial.color.lerpColors(ERA_2046.brass, ERA_2006.brass, era)
+    plinthMaterial.color.lerpColors(ERA_2046.plinth, ERA_2006.plinth, era)
+    sanctuaryFloorMaterial.color.lerpColors(ERA_2046.sanctuaryFloor, ERA_2006.sanctuaryFloor, era)
+    stripMaterial.emissive.lerpColors(ERA_2046.stripEmissive, ERA_2006.stripEmissive, era)
 
     if (floorMatRef.current) {
-      floorMatRef.current.color.lerpColors(ERA_2046.floor, ERA_2026.floor, era)
-      floorMatRef.current.metalness = THREE.MathUtils.lerp(0.14, 0.62, era)
-      floorMatRef.current.roughness = THREE.MathUtils.lerp(0.36, 0.56, era)
+      floorMatRef.current.color.copy(ERA_2046.floor)
+      floorMatRef.current.metalness = 0.14
+      floorMatRef.current.roughness = 0.3
     }
 
-    // En époque 2026, les conduits non restaurés pulsent vivement en ambre (faille temporelle)
-    const conduits = conduitsRef.current
-    if (conduits && (era > 0.01 || Math.abs(era - lastDustEraRef.current) > 0.005)) {
-      const amberWave = 1.15 + 0.55 * Math.sin(elapsed * 5.2)
-      _amberPulseColor.setRGB(1.75 * amberWave, 1.02 * amberWave, 0.2 * amberWave)
-      for (let i = 0; i < conduitSegments.length; i += 1) {
-        const seg = conduitSegments[i]
-        if (seg.exhibitId === '__PORTAL_LINTEL__') continue
-        const restored = storeState.discoveredIds.includes(seg.exhibitId)
-        if (!restored) {
-          _tmpColor.lerpColors(CONDUIT_IDLE_COLOR, _amberPulseColor, era)
-          conduits.setColorAt(i, _tmpColor)
-        }
-      }
-      if (conduits.instanceColor) {
-        conduits.instanceColor.needsUpdate = true
-      }
-    }
+    // En mode 2006, désactive totalement tout élément sci-fi (conduits, socles futuristes, cônes, anneaux, poussières, LED)
+    const showSciFi = !isRetroNow
+    if (conduitsRef.current) conduitsRef.current.visible = showSciFi
+    if (plinthsRef.current) plinthsRef.current.visible = showSciFi
+    if (conesRef.current) conesRef.current.visible = showSciFi
+    if (ringsRef.current) ringsRef.current.visible = showSciFi
+    if (dustRef.current) dustRef.current.visible = showSciFi
+    if (stripsRef.current) stripsRef.current.visible = showSciFi
 
     openProgressRef.current = THREE.MathUtils.damp(openProgressRef.current, targetOpen, 3.2, dt)
     const p = openProgressRef.current
@@ -925,11 +1005,11 @@ export function MuseumRoom() {
     }
 
     if (leftDoorMatRef.current) {
-      leftDoorMatRef.current.uTime = elapsed * (1 + era * 0.7)
+      leftDoorMatRef.current.uTime = elapsed
       leftDoorMatRef.current.uOpacity = 0.56 * (1 - p)
     }
     if (rightDoorMatRef.current) {
-      rightDoorMatRef.current.uTime = elapsed * (1 + era * 0.7)
+      rightDoorMatRef.current.uTime = elapsed
       rightDoorMatRef.current.uOpacity = 0.56 * (1 - p)
     }
     if (doorLabelMatRef.current) {
@@ -939,29 +1019,29 @@ export function MuseumRoom() {
       monolithCoreMatRef.current.uTime = elapsed * 0.8
     }
 
-    // Anime les 5 anneaux orbitaux d'hologrammes, 5 halos de socle & 3 anneaux suspendus sous la verrière
+    // Anime les anneaux orbitaux d'hologrammes, halos de socle & anneaux suspendus (uniquement en 2046 !)
     const rings = ringsRef.current
     const collapseChaos = cPhase === 'alert' ? 1 : cPhase === 'blackhole' ? 2.4 : 0
-    if (rings) {
-      const spinBoost = 1 + era * 0.75 + collapseChaos * 1.85
+    if (rings && showSciFi) {
+      const spinBoost = 1 + collapseChaos * 1.85
       for (let i = 0; i < EXHIBITS.length; i += 1) {
         const [exX, exY, exZ] = EXHIBITS[i].position
         const phase = elapsed * 0.72 * spinBoost + i * 1.25
 
-        _animDummy.position.set(exX, exY + 2.02 + Math.sin(phase) * 0.06, exZ)
+        _animDummy.position.set(exX, exY + 1.94 + Math.sin(phase) * 0.06, exZ)
         _animDummy.rotation.set(
           Math.PI / 2.6 + Math.sin(phase * 0.65) * (0.2 + collapseChaos * 0.35),
           elapsed * (i % 2 === 0 ? 0.52 : -0.46) * spinBoost + i,
           (0.3 + collapseChaos * 0.25) * Math.cos(phase * 0.5),
         )
-        _animDummy.scale.set(0.84, 0.84, 0.78)
+        _animDummy.scale.set(0.76, 0.76, 0.72)
         _animDummy.updateMatrix()
         rings.setMatrixAt(EXHIBITS.length * 2 + i, _animDummy.matrix)
 
-        const haloPulse = 0.58 + Math.sin(elapsed * 2.1 + i * 0.9) * 0.04
-        _animDummy.position.set(exX, exY + 1.24 + Math.sin(elapsed * 1.8 + i) * 0.018, exZ)
+        const haloPulse = 0.5 + Math.sin(elapsed * 2.1 + i * 0.9) * 0.035
+        _animDummy.position.set(exX, exY + 1.18 + Math.sin(elapsed * 1.8 + i) * 0.018, exZ)
         _animDummy.rotation.set(Math.PI / 2, 0, elapsed * 0.35 * spinBoost)
-        _animDummy.scale.set(haloPulse, haloPulse, 0.65)
+        _animDummy.scale.set(haloPulse, haloPulse, 0.6)
         _animDummy.updateMatrix()
         rings.setMatrixAt(EXHIBITS.length * 3 + i, _animDummy.matrix)
       }
@@ -978,21 +1058,9 @@ export function MuseumRoom() {
         _animDummy.scale.set(cfg.r, cfg.r, 1.35)
         _animDummy.updateMatrix()
         rings.setMatrixAt(EXHIBITS.length * 4 + c, _animDummy.matrix)
-
-        if (Math.abs(era - lastDustEraRef.current) > 0.005) {
-          _ringLerpColor.lerpColors(
-            cfg.isPrimary ? ERA_2046.ringA : ERA_2046.ringB,
-            cfg.isPrimary ? ERA_2026.ringA : ERA_2026.ringB,
-            era,
-          )
-          rings.setColorAt(EXHIBITS.length * 4 + c, _ringLerpColor)
-        }
       }
 
       rings.instanceMatrix.needsUpdate = true
-      if (Math.abs(era - lastDustEraRef.current) > 0.005 && rings.instanceColor) {
-        rings.instanceColor.needsUpdate = true
-      }
     }
 
     // Éclairage d'alarme / grésillement + éclipse gravitationnelle + débris + Trou Noir Gargantua (0 alloc/frame)
@@ -1041,8 +1109,13 @@ export function MuseumRoom() {
           fillLight2Ref.current.intensity = 3.5
         }
       } else {
-        room2LightRef.current.color.copy(SANCTUARY_CALM_LIGHT)
-        room2LightRef.current.intensity = 10
+        if (isRetroNow) {
+          room2LightRef.current.color.set('#ffe2bc')
+          room2LightRef.current.intensity = 6
+        } else {
+          room2LightRef.current.color.copy(SANCTUARY_CALM_LIGHT)
+          room2LightRef.current.intensity = 10
+        }
       }
     }
 
@@ -1125,18 +1198,12 @@ export function MuseumRoom() {
       }
     }
 
-    // Poussières lumineuses (dorées/cyan douces en 2046 -> étincelles cyan/ambre rapides en 2026)
+    // Poussières lumineuses (actives uniquement en 2046 — 0 particule sci-fi en 2006)
     const dust = dustRef.current
-    if (dust) {
-      const speedMul = 1 + era * 0.75
-      const updateDustColor = Math.abs(era - lastDustEraRef.current) > 0.005
-      if (updateDustColor) {
-        _dustColorA.lerpColors(ERA_2046.dustA, ERA_2026.dustA, era)
-        _dustColorB.lerpColors(ERA_2046.dustB, ERA_2026.dustB, era)
-      }
+    if (dust && showSciFi) {
       for (let i = 0; i < DUST_COUNT; i += 1) {
         const s = DUST_SEEDS[i]
-        const y = 0.35 + ((s.baseY + elapsed * s.speedY * speedMul) % 5.45)
+        const y = 0.35 + ((s.baseY + elapsed * s.speedY) % 5.45)
         const x = s.baseX + Math.sin(elapsed * s.swayFreq + s.phase) * s.swayAmp
         const z = s.baseZ + Math.cos(elapsed * s.swayFreq * 0.85 + s.phase) * s.swayAmp
         const shimmer = s.scale * (0.72 + 0.28 * Math.sin(elapsed * 2.4 + s.phase))
@@ -1145,17 +1212,8 @@ export function MuseumRoom() {
         _animDummy.scale.set(shimmer, shimmer, shimmer)
         _animDummy.updateMatrix()
         dust.setMatrixAt(i, _animDummy.matrix)
-        if (updateDustColor) {
-          dust.setColorAt(i, s.isGold ? _dustColorA : _dustColorB)
-        }
       }
       dust.instanceMatrix.needsUpdate = true
-      if (updateDustColor && dust.instanceColor) {
-        dust.instanceColor.needsUpdate = true
-      }
-      if (updateDustColor) {
-        lastDustEraRef.current = era
-      }
     }
   })
 
@@ -1223,24 +1281,36 @@ export function MuseumRoom() {
           </RigidBody>
         )}
 
-        {/* Sol en marbre clair / béton poli architectural optimisé GPU (démonté durant la chambre 2046 pour éviter la passe miroir) */}
-        {!bedroomIntroActive && (
+        {/* Sol architectural : marbre réfléchissant en 2046 (blur=[0,0] économe GPU) / parquet chêne mat en 2006 (zéro miroir sci-fi) */}
+        {!bedroomIntroActive && !isRetro2006 && (
           <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} frustumCulled={false} receiveShadow>
             <planeGeometry args={[ROOM_SIZE, ROOM_SIZE]} />
             <MeshReflectorMaterial
               ref={floorMatRef}
-              blur={[128, 64]}
+              blur={[0, 0]}
               resolution={256}
-              mixBlur={0.88}
-              mixStrength={1.25}
-              roughness={0.36}
-              depthScale={0.45}
+              mixBlur={0.45}
+              mixStrength={1.08}
+              roughness={0.3}
+              depthScale={0.4}
               minDepthThreshold={0.4}
               maxDepthThreshold={1.4}
               color="#cfd8e3"
               metalness={0.14}
-              mirror={0.35}
+              mirror={0.32}
             />
+          </mesh>
+        )}
+        {!bedroomIntroActive && isRetro2006 && (
+          <mesh
+            rotation={[-Math.PI / 2, 0, 0]}
+            position={[0, 0, 0]}
+            material={retroFloorMaterial}
+            frustumCulled={false}
+            receiveShadow
+            name="retro-oak-floor-2006"
+          >
+            <planeGeometry args={[ROOM_SIZE, ROOM_SIZE]} />
           </mesh>
         )}
 
@@ -1381,40 +1451,48 @@ export function MuseumRoom() {
           <group ref={leftDoorRef} position={[-PORTAL_HALF_W, PORTAL_HEIGHT / 2, -HALF_SIZE + 0.04]}>
             <mesh position={[PORTAL_HALF_W / 2, 0, 0]} frustumCulled={false} userData={lockedPortalUserData}>
               <planeGeometry args={[PORTAL_HALF_W, PORTAL_HEIGHT]} />
-              <hologramMaterial
-                ref={leftDoorMatRef}
-                transparent
-                blending={THREE.NormalBlending}
-                depthWrite={false}
-                side={THREE.DoubleSide}
-                toneMapped={false}
-                uColor={doorColor}
-                uRimColor={doorRimColor}
-                uBloomStrength={1.45}
-                uScanlineDensity={18.0}
-                uGlitchStrength={0.012}
-                uOpacity={0.56}
-              />
+              {isRetro2006 ? (
+                <primitive object={retroDoorMaterial} attach="material" />
+              ) : (
+                <hologramMaterial
+                  ref={leftDoorMatRef}
+                  transparent
+                  blending={THREE.NormalBlending}
+                  depthWrite={false}
+                  side={THREE.DoubleSide}
+                  toneMapped={false}
+                  uColor={doorColor}
+                  uRimColor={doorRimColor}
+                  uBloomStrength={1.45}
+                  uScanlineDensity={18.0}
+                  uGlitchStrength={0.012}
+                  uOpacity={0.56}
+                />
+              )}
             </mesh>
           </group>
 
           <group ref={rightDoorRef} position={[PORTAL_HALF_W, PORTAL_HEIGHT / 2, -HALF_SIZE + 0.04]}>
             <mesh position={[-PORTAL_HALF_W / 2, 0, 0]} frustumCulled={false} userData={lockedPortalUserData}>
               <planeGeometry args={[PORTAL_HALF_W, PORTAL_HEIGHT]} />
-              <hologramMaterial
-                ref={rightDoorMatRef}
-                transparent
-                blending={THREE.NormalBlending}
-                depthWrite={false}
-                side={THREE.DoubleSide}
-                toneMapped={false}
-                uColor={doorColor}
-                uRimColor={doorRimColor}
-                uBloomStrength={1.45}
-                uScanlineDensity={18.0}
-                uGlitchStrength={0.012}
-                uOpacity={0.56}
-              />
+              {isRetro2006 ? (
+                <primitive object={retroDoorMaterial} attach="material" />
+              ) : (
+                <hologramMaterial
+                  ref={rightDoorMatRef}
+                  transparent
+                  blending={THREE.NormalBlending}
+                  depthWrite={false}
+                  side={THREE.DoubleSide}
+                  toneMapped={false}
+                  uColor={doorColor}
+                  uRimColor={doorRimColor}
+                  uBloomStrength={1.45}
+                  uScanlineDensity={18.0}
+                  uGlitchStrength={0.012}
+                  uOpacity={0.56}
+                />
+              )}
             </mesh>
           </group>
 
@@ -1462,9 +1540,10 @@ export function MuseumRoom() {
           />
         </mesh>
 
-        {/* Monolithe / Capsule de Sommeil Temporelle dans la Salle 2 (Retourne en 2006 une fois débloqué) */}
+        {/* Monolithe / Capsule de Sommeil Temporelle dans la Salle 2 (masqué en 2006 pour zéro sci-fi) */}
         <group
           position={[0, 0, MONOLITH_Z]}
+          visible={!isRetro2006}
           name="synthesis-monolith"
           onClick={(event) => {
             const st = useArchiveStore.getState()
@@ -1502,23 +1581,25 @@ export function MuseumRoom() {
           >
             <boxGeometry args={[0.96, 3.7, 0.36]} />
           </mesh>
-          <mesh position={[0, 1.9, 0.2]} frustumCulled={false} userData={monolithUserData}>
-            <planeGeometry args={[0.3, 3.28]} />
-            <hologramMaterial
-              ref={monolithCoreMatRef}
-              transparent
-              blending={THREE.NormalBlending}
-              depthWrite={false}
-              side={THREE.DoubleSide}
-              toneMapped={false}
-              uColor={monolithColor}
-              uRimColor={monolithRimColor}
-              uBloomStrength={1.85}
-              uScanlineDensity={22.0}
-              uGlitchStrength={0.014}
-              uOpacity={0.92}
-            />
-          </mesh>
+          {!isRetro2006 && (
+            <mesh position={[0, 1.9, 0.2]} frustumCulled={false} userData={monolithUserData}>
+              <planeGeometry args={[0.3, 3.28]} />
+              <hologramMaterial
+                ref={monolithCoreMatRef}
+                transparent
+                blending={THREE.NormalBlending}
+                depthWrite={false}
+                side={THREE.DoubleSide}
+                toneMapped={false}
+                uColor={monolithColor}
+                uRimColor={monolithRimColor}
+                uBloomStrength={1.85}
+                uScanlineDensity={22.0}
+                uGlitchStrength={0.014}
+                uOpacity={0.92}
+              />
+            </mesh>
+          )}
           <pointLight ref={room2LightRef} position={[0, 3.2, 3.2]} intensity={10} distance={22} color="#7ce8b8" />
         </group>
 

@@ -6,235 +6,213 @@ import { EXHIBITS } from '../data/exhibitData'
 export const INITIAL_TOKENS = 500
 
 const CARD_POOL = [
-  // [2012] CRISPR-Cas9
-  {
-    id: 'cb-crispr-t1',
-    exhibitId: 'ARC-2012-001',
-    title: 'CRISPR-Cas9',
-    year: '2012',
-    category: 'BIOTECHNOLOGIE',
-    difficulty: 1,
-    isTruth: true,
-    statement:
-      'En 2012, Emmanuelle Charpentier et Jennifer Doudna ont démontré comment programmer CRISPR-Cas9 grâce à un ARN guide unique.',
-    explanation:
-      'VÉRITÉ — Cette publication fondatrice de 2012 leur a valu le prix Nobel de chimie en 2020.',
-  },
-  {
-    id: 'cb-crispr-t2',
-    exhibitId: 'ARC-2012-001',
-    title: 'CRISPR-Cas9',
-    year: '2012',
-    category: 'BIOTECHNOLOGIE',
-    difficulty: 2,
-    isTruth: true,
-    statement:
-      'Le mécanisme immunitaire naturel à l’origine de CRISPR a d’abord été étudié dans des bactéries utilisées pour fabriquer du yaourt.',
-    explanation:
-      'VÉRITÉ — Dès 2007, des chercheurs en microbiologie laitière ont mis en évidence le rôle défensif de CRISPR face aux virus bactériophages.',
-  },
-  {
-    id: 'cb-crispr-b1',
-    exhibitId: 'ARC-2012-001',
-    title: 'CRISPR-Cas9',
-    year: '2012',
-    category: 'BIOTECHNOLOGIE',
-    difficulty: 1,
-    isTruth: false,
-    statement:
-      'CRISPR-Cas9 a été mis au point en 2018 à bord de la Station Spatiale Internationale pour modifier des alliages métalliques.',
-    explanation:
-      'BLUFF — CRISPR-Cas9 date de 2012 et sert à l’édition précise de l’ADN biologique, pas à la métallurgie spatiale.',
-  },
-  {
-    id: 'cb-crispr-b2',
-    exhibitId: 'ARC-2012-001',
-    title: 'CRISPR-Cas9',
-    year: '2012',
-    category: 'BIOTECHNOLOGIE',
-    difficulty: 3,
-    isTruth: false,
-    statement:
-      'L’endonucléase Cas9 coupe l’ADN uniquement lorsqu’elle est refroidie à -196 °C dans de l’azote liquide.',
-    explanation:
-      'BLUFF — Cas9 fonctionne à température biologique (autour de 37 °C) guidée par un ARN synthétique.',
-  },
-
-  // [2020] Vaccins à ARNm
-  {
-    id: 'cb-mrna-t1',
-    exhibitId: 'ARC-2020-002',
-    title: 'Vaccins à ARNm',
-    year: '2020',
-    category: 'SANTÉ',
-    difficulty: 1,
-    isTruth: true,
-    statement:
-      'Les vaccins à ARNm transmettent une instruction temporaire aux cellules sans injecter de virus actif ou vivant.',
-    explanation:
-      'VÉRITÉ — L’ARN messager guide temporairement la production d’une protéine cible avant d’être dégradé naturellement.',
-  },
-  {
-    id: 'cb-mrna-t2',
-    exhibitId: 'ARC-2020-002',
-    title: 'Vaccins à ARNm',
-    year: '2020',
-    category: 'SANTÉ',
-    difficulty: 2,
-    isTruth: true,
-    statement:
-      'Katalin Karikó et Drew Weissman ont reçu le prix Nobel de médecine 2023 pour leurs travaux sur la modification des nucléosides de l’ARNm.',
-    explanation:
-      'VÉRITÉ — Leurs décennies de recherche ont supprimé l’inflammation indésirable de l’ARNm synthétique.',
-  },
-  {
-    id: 'cb-mrna-b1',
-    exhibitId: 'ARC-2020-002',
-    title: 'Vaccins à ARNm',
-    year: '2020',
-    category: 'SANTÉ',
-    difficulty: 2,
-    isTruth: false,
-    statement:
-      'L’ARNm vaccinal s’intègre définitivement dans le noyau cellulaire humain pour remplacer un chromosome entier.',
-    explanation:
-      'BLUFF — L’ARNm reste dans le cytoplasme, n’entre pas dans le noyau et ne modifie jamais le génome humain.',
-  },
-  {
-    id: 'cb-mrna-b2',
-    exhibitId: 'ARC-2020-002',
-    title: 'Vaccins à ARNm',
-    year: '2020',
-    category: 'SANTÉ',
-    difficulty: 3,
-    isTruth: false,
-    statement:
-      'Le premier déploiement mondial de vaccins à ARNm a nécessité 9 années d’essais avant d’aboutir en 2024.',
-    explanation:
-      'BLUFF — Grâce aux recherches préalables de Karikó et Weissman, le déploiement mondial a eu lieu dès 2020 en moins d’un an.',
-  },
-
-  // [2026] IA Frugale & Open-Source
   {
     id: 'cb-ai-t1',
-    exhibitId: 'ARC-2026-003',
-    title: 'IA Frugale & Open-Source',
-    year: '2026',
+    exhibitId: 'ARC-2028-001',
+    title: 'IA Frugale & Sobriété Numérique',
+    year: '2028',
     category: 'NUMÉRIQUE',
     difficulty: 1,
     isTruth: true,
     statement:
-      'Grâce à la quantification (4-bit) et à la distillation, une IA frugale open-source fonctionne localement sans dépendre d’un cloud énergivore.',
+      'Grâce à la quantification (4-bit) et à la distillation, une IA frugale fonctionne localement hors ligne sans datacenter géant.',
     explanation:
       'VÉRITÉ — La sobriété algorithmique divise la consommation énergétique tout en protégeant la vie privée.',
   },
   {
     id: 'cb-ai-b1',
-    exhibitId: 'ARC-2026-003',
-    title: 'IA Frugale & Open-Source',
-    year: '2026',
+    exhibitId: 'ARC-2028-001',
+    title: 'IA Frugale & Sobriété Numérique',
+    year: '2028',
     category: 'NUMÉRIQUE',
     difficulty: 2,
     isTruth: false,
     statement:
-      'L’IA frugale de 2026 impose un abonnement cloud propriétaire et au moins 64 cartes GPU dédiées par utilisateur.',
+      'L’IA frugale de 2028 impose un abonnement cloud propriétaire et 64 cartes GPU par utilisateur.',
     explanation:
       'BLUFF — C’est l’exact opposé : poids ouverts, budget sobre et exécution locale sur matériel modeste.',
   },
   {
-    id: 'cb-ai-b2',
-    exhibitId: 'ARC-2026-003',
-    title: 'IA Frugale & Open-Source',
-    year: '2026',
-    category: 'NUMÉRIQUE',
-    difficulty: 3,
-    isTruth: false,
-    statement:
-      'Les modèles distillés de 2026 consomment trois fois plus d’électricité que les modèles géants car ils recalculent leurs poids à chaque requête.',
-    explanation:
-      'BLUFF — La distillation transfère les connaissances dans un modèle beaucoup plus compact, réduisant fortement l’énergie par inférence.',
-  },
-
-  // [2035] Fusion Compacte & Stockage Solide
-  {
     id: 'cb-fusion-t1',
-    exhibitId: 'ARC-2035-004',
-    title: 'Fusion Compacte & Stockage Solide',
+    exhibitId: 'ARC-2035-002',
+    title: 'Fusion Compacte Civile',
     year: '2035',
     category: 'CLIMAT & ÉNERGIE',
     difficulty: 1,
     isTruth: true,
     statement:
-      'Les aimants supraconducteurs à haute température (REBCO) permettent de réduire drastiquement la taille des réacteurs à fusion magnétique.',
+      'Les aimants supraconducteurs à haute température (REBCO) réduisent drastiquement la taille des réacteurs à fusion magnétique.',
     explanation:
-      'VÉRITÉ — Un champ magnétique plus intense permet un confinement compact couplé au stockage solide décentralisé.',
+      'VÉRITÉ — Un champ magnétique > 20 Tesla permet un confinement compact couplé au stockage solide.',
   },
   {
     id: 'cb-fusion-b1',
-    exhibitId: 'ARC-2035-004',
-    title: 'Fusion Compacte & Stockage Solide',
+    exhibitId: 'ARC-2035-002',
+    title: 'Fusion Compacte Civile',
     year: '2035',
     category: 'CLIMAT & ÉNERGIE',
     difficulty: 2,
     isTruth: false,
     statement:
-      'Les batteries à électrolyte solide de 2035 brûlent du charbon liquéfié pour stabiliser les micro-réseaux urbains.',
+      'Les batteries solides associées à la fusion de 2035 brûlent du charbon liquéfié pour équilibrer le réseau.',
     explanation:
-      'BLUFF — Elles reposent sur des électrolytes sodium-céramique sans métaux critiques ni combustibles fossiles.',
+      'BLUFF — Elles utilisent des électrolytes sodium-céramique sans combustibles fossiles ni métaux critiques.',
   },
   {
-    id: 'cb-fusion-b2',
-    exhibitId: 'ARC-2035-004',
-    title: 'Fusion Compacte & Stockage Solide',
-    year: '2035',
-    category: 'CLIMAT & ÉNERGIE',
-    difficulty: 3,
+    id: 'cb-solar-t1',
+    exhibitId: 'ARC-2038-003',
+    title: 'Villes Solaires & Bio-Architecture',
+    year: '2038',
+    category: 'URBANISME',
+    difficulty: 1,
+    isTruth: true,
+    statement:
+      'Les vitrages solaires transparents et les corridors végétalisés abaissent jusqu’à 6 °C les pics de chaleur urbains.',
+    explanation:
+      'VÉRITÉ — Les façades produisent de l’électricité tout en rafraîchissant passivement les quartiers denses.',
+  },
+  {
+    id: 'cb-solar-b1',
+    exhibitId: 'ARC-2038-003',
+    title: 'Villes Solaires & Bio-Architecture',
+    year: '2038',
+    category: 'URBANISME',
+    difficulty: 2,
     isTruth: false,
     statement:
-      'La percée de fusion compacte de l’archive date de 2014 et repose exclusivement sur des aimants permanents en fer doux.',
+      'Les villes solaires de 2038 imposent de peindre toutes les fenêtres en noir opaque pour capter la chaleur.',
     explanation:
-      'BLUFF — Ce jalon prospectif est daté de 2035 et s’appuie sur des rubans supraconducteurs haute température REBCO.',
+      'BLUFF — Les vitrages tandem pérovskite-silicium restent translucides afin de préserver la lumière naturelle.',
   },
-
-  // [2044] Bio-Matériaux Auto-Cicatrisants
+  {
+    id: 'cb-carbon-t1',
+    exhibitId: 'ARC-2039-004',
+    title: 'Capture Carbone Atmosphérique',
+    year: '2039',
+    category: 'CLIMAT',
+    difficulty: 1,
+    isTruth: true,
+    statement:
+      'Des membranes électrochimiques basse énergie extraient le CO₂ ambiant pour le minéraliser durablement en carbonates.',
+    explanation:
+      'VÉRITÉ — La minéralisation géologique piège le carbone sous forme de roche stable pour des millénaires.',
+  },
+  {
+    id: 'cb-carbon-b1',
+    exhibitId: 'ARC-2039-004',
+    title: 'Capture Carbone Atmosphérique',
+    year: '2039',
+    category: 'CLIMAT',
+    difficulty: 2,
+    isTruth: false,
+    statement:
+      'La capture carbone de 2039 consiste à stocker le CO₂ dans des ballons gonflés à l’hélium au-dessus des stades.',
+    explanation:
+      'BLUFF — Le CO₂ capté est transformé en carbonates minéraux solides et durables dans la roche.',
+  },
+  {
+    id: 'cb-med-t1',
+    exhibitId: 'ARC-2041-005',
+    title: 'Médecine Cellulaire Programmable',
+    year: '2041',
+    category: 'SANTÉ',
+    difficulty: 1,
+    isTruth: true,
+    statement:
+      'Les thérapies cellulaires de 2041 délivrent des instructions temporaires non héréditaires pour régénérer les tissus lésés.',
+    explanation:
+      'VÉRITÉ — Ces protocoles s’auto-désactivent après réparation sans modifier le patrimoine héréditaire.',
+  },
+  {
+    id: 'cb-med-b1',
+    exhibitId: 'ARC-2041-005',
+    title: 'Médecine Cellulaire Programmable',
+    year: '2041',
+    category: 'SANTÉ',
+    difficulty: 2,
+    isTruth: false,
+    statement:
+      'La médecine cellulaire programmable de 2041 impose l’implantation définitive d’un processeur en titane dans chaque cellule.',
+    explanation:
+      'BLUFF — Elle repose sur des nanoparticules lipidiques biodégradables et des signaux biologiques transitoires.',
+  },
+  {
+    id: 'cb-quantum-t1',
+    exhibitId: 'ARC-2042-006',
+    title: 'Informatique Quantique Verte',
+    year: '2042',
+    category: 'CALCUL SCIENTIFIQUE',
+    difficulty: 1,
+    isTruth: true,
+    statement:
+      'Les processeurs quantiques photoniques sur silicium fonctionnent sans réfrigération cryogénique massive.',
+    explanation:
+      'VÉRITÉ — Les qubits photoniques réduisent radicalement la consommation énergétique du calcul scientifique.',
+  },
+  {
+    id: 'cb-quantum-b1',
+    exhibitId: 'ARC-2042-006',
+    title: 'Informatique Quantique Verte',
+    year: '2042',
+    category: 'CALCUL SCIENTIFIQUE',
+    difficulty: 2,
+    isTruth: false,
+    statement:
+      'L’informatique quantique verte de 2042 consomme l’équivalent d’une centrale nucléaire pour une seule addition.',
+    explanation:
+      'BLUFF — Son objectif est précisément la sobriété énergétique pour simuler des molécules et matériaux durables.',
+  },
   {
     id: 'cb-bio-t1',
-    exhibitId: 'ARC-2044-005',
-    title: 'Bio-Matériaux Auto-Cicatrisants',
+    exhibitId: 'ARC-2044-007',
+    title: 'Bio-Matériaux Auto-Réparants',
     year: '2044',
     category: 'ARCHITECTURE',
     difficulty: 1,
     isTruth: true,
     statement:
-      'Inspirés du bio-béton bactérien de Henk Jonkers, les bio-matériaux auto-cicatrisants produisent du calcaire au contact de l’humidité pour sceller leurs fissures.',
+      'Les bio-matériaux auto-réparants activent des spores bactériennes au contact de l’humidité pour produire du calcaire et colmater leurs fissures.',
     explanation:
-      'VÉRITÉ — Des spores bactériennes dormantes s’activent dès qu’une microfissure laisse entrer l’eau et minéralisent la brèche.',
+      'VÉRITÉ — Inspirés du bio-béton de Delft, ils prolongent la vie des bâtiments tout en captant du CO₂.',
   },
   {
     id: 'cb-bio-b1',
-    exhibitId: 'ARC-2044-005',
-    title: 'Bio-Matériaux Auto-Cicatrisants',
+    exhibitId: 'ARC-2044-007',
+    title: 'Bio-Matériaux Auto-Réparants',
     year: '2044',
     category: 'ARCHITECTURE',
     difficulty: 2,
     isTruth: false,
     statement:
-      'Les bio-matériaux de 2044 doublent les émissions de CO₂ du bâtiment mais permettent de reconstruire chaque pont tous les 5 ans.',
+      'Les composites mycéliens auto-réparants fondent instantanément dès la première pluie.',
     explanation:
-      'BLUFF — Ils visent un bilan carbone négatif (capture de CO₂) et doublent au contraire la durée de vie des ouvrages.',
+      'BLUFF — C’est au contraire l’infiltration d’eau qui réveille les spores calcifiantes pour sceller la microfissure.',
   },
   {
-    id: 'cb-bio-b2',
-    exhibitId: 'ARC-2044-005',
-    title: 'Bio-Matériaux Auto-Cicatrisants',
-    year: '2044',
-    category: 'ARCHITECTURE',
-    difficulty: 3,
+    id: 'cb-orbit-t1',
+    exhibitId: 'ARC-2046-008',
+    title: "Réseau Orbital d'Énergie Propre",
+    year: '2046',
+    category: 'ÉNERGIE SPATIALE',
+    difficulty: 1,
+    isTruth: true,
+    statement:
+      'Des voiles solaires civiles assemblées en orbite relaient une électricité propre continue vers des rectennas terrestres sécurisées.',
+    explanation:
+      'VÉRITÉ — Ce relais géostationnaire complète les renouvelables terrestres pendant les pics nocturnes et hivernaux.',
+  },
+  {
+    id: 'cb-orbit-b1',
+    exhibitId: 'ARC-2046-008',
+    title: "Réseau Orbital d'Énergie Propre",
+    year: '2046',
+    category: 'ÉNERGIE SPATIALE',
+    difficulty: 2,
     isTruth: false,
     statement:
-      'Les composites mycéliens auto-cicatrisants ne fonctionnent qu’en l’absence totale d’eau et fondent dès la première pluie.',
+      'Le réseau orbital de 2046 déroule des câbles en cuivre longs de 36 000 km directement depuis l’espace jusqu’aux toits.',
     explanation:
-      'BLUFF — C’est précisément l’infiltration d’humidité qui déclenche la minéralisation réparatrice des spores intégrées.',
+      'BLUFF — L’énergie est transmise par faisceau micro-onde basse densité inoffensif vers des stations réceptrices dédiées.',
   },
 ]
 
@@ -309,9 +287,10 @@ export function dealAdaptiveRound(profile) {
 
   return shuffledExhibits.map((exhibit, index) => {
     const candidates = CARD_POOL.filter((c) => c.exhibitId === exhibit.id)
-    const adapted = candidates.filter((c) => c.difficulty >= targetMinDiff)
-    const pool = adapted.length > 0 ? adapted : candidates
-    const chosen = pool[Math.floor(Math.random() * pool.length)]
+    const safeCandidates = candidates.length > 0 ? candidates : CARD_POOL
+    const adapted = safeCandidates.filter((c) => c.difficulty >= targetMinDiff)
+    const pool = adapted.length > 0 ? adapted : safeCandidates
+    const chosen = pool[Math.floor(Math.random() * pool.length)] || CARD_POOL[0]
     const advice = buildCroupierAdvice(chosen, profile)
 
     return {

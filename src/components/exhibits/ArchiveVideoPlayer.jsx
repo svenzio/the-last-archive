@@ -894,19 +894,20 @@ function drawBioMaterialsScene(ctx, w, h, t) {
 
 function renderExhibitFrame(ctx, w, h, exhibitId, t, scanlinePattern) {
   switch (exhibitId) {
-    case 'ARC-2012-001':
-      drawCrisprScene(ctx, w, h, t)
-      break
-    case 'ARC-2020-002':
-      drawMrnaScene(ctx, w, h, t)
-      break
-    case 'ARC-2026-003':
+    case 'ARC-2028-001':
+    case 'ARC-2042-006':
       drawFrugalAiScene(ctx, w, h, t)
       break
-    case 'ARC-2035-004':
+    case 'ARC-2035-002':
+    case 'ARC-2046-008':
       drawFusionScene(ctx, w, h, t)
       break
-    case 'ARC-2044-005':
+    case 'ARC-2041-005':
+      drawMrnaScene(ctx, w, h, t)
+      break
+    case 'ARC-2038-003':
+    case 'ARC-2039-004':
+    case 'ARC-2044-007':
       drawBioMaterialsScene(ctx, w, h, t)
       break
     default:
@@ -937,7 +938,7 @@ export function ArchiveVideoPlayer({ exhibit }) {
   const [isVoiceActive, setIsVoiceActive] = useState(false)
   const isMuted = useArchiveStore((state) => state.isMuted)
 
-  const exhibitId = exhibit?.id ?? 'ARC-2012-001'
+  const exhibitId = exhibit?.id ?? 'ARC-2028-001'
   const accentColor = exhibit?.accentColor ?? '#14c8ff'
 
   const syncTimeDom = useCallback((t) => {

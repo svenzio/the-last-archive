@@ -323,13 +323,13 @@ function renderRespawn2026(ctx, w, h, cSec) {
     ctx.strokeRect(bx, by, boxW, 64)
 
     ctx.font = `600 ${Math.max(13, Math.min(18, Math.floor(w * 0.015)))}px "IBM Plex Mono", monospace`
-    ctx.fillStyle = `rgba(255, 216, 138, ${stampAlpha.toFixed(3)})`
-    ctx.fillText('LILLE — 3 DÉCEMBRE 2026 — RESPAWN CONFIRMÉ', w * 0.5, h * 0.72 - 8)
+    ctx.fillStyle = `rgba(255, 224, 168, ${stampAlpha.toFixed(3)})`
+    ctx.fillText('MUSÉE ANCIEN — ÉPOQUE 2006 — ARRIVÉE', w * 0.5, h * 0.72 - 8)
 
     ctx.font = `500 ${Math.max(10, Math.min(12.5, Math.floor(w * 0.01)))}px "IBM Plex Mono", monospace`
-    ctx.fillStyle = `rgba(186, 230, 253, ${(stampAlpha * 0.9).toFixed(3)})`
+    ctx.fillStyle = `rgba(240, 226, 200, ${(stampAlpha * 0.9).toFixed(3)})`
     ctx.fillText(
-      `STABILISATION CHRONO-SCANNER · ${Math.round(u * 100)} %`,
+      `TRANSFERT TEMPOREL 2046 → 2006 · ${Math.round(u * 100)} %`,
       w * 0.5,
       h * 0.72 + 16,
     )

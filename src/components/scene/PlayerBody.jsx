@@ -259,7 +259,7 @@ export function PlayerBody({ motionRef, syncRef }) {
         : 0
       const respawnPulse = (motion.respawnPulse ?? 0) * 1.15
       const scannerLift = Math.max(shiftPulse, wakeScanPulse, respawnPulse)
-      const is2026 = motion.eraMode === '2026'
+      const isRetro2006 = motion.eraMode === '2006'
 
       // Utilise directement la matrice monde finale déjà mise à jour de la caméra
       _camMat.copy(threeState.camera.matrixWorld)
@@ -303,19 +303,16 @@ export function PlayerBody({ motionRef, syncRef }) {
 
       if (fpsHandsVis > 0.01 && mesh.instanceColor) {
         const scanPulse = 0.8 + 0.3 * Math.sin(t * 3.0) + interactPulse * 0.55 + scannerLift * 1.15
-        if (is2026) {
-          _scannerColor.setRGB(1.85 * scanPulse, 1.15 * scanPulse, 0.24 * scanPulse)
+        if (isRetro2006) {
+          // Zéro lueur sci-fi en 2006 : montre classique mate et gants sobres
+          _scannerColor.setRGB(0.24, 0.22, 0.19)
+          _handNodeColor.setRGB(0.18, 0.19, 0.22)
         } else {
           _scannerColor.setRGB(0.2 * scanPulse, 1.78 * scanPulse, 1.68 * scanPulse)
-        }
-        mesh.setColorAt(17, _scannerColor)
-
-        const nodeGlow = 0.95 + interactPulse * 1.15 + scannerLift * 0.65
-        if (is2026) {
-          _handNodeColor.setRGB(1.75 * nodeGlow, 1.05 * nodeGlow, 0.25 * nodeGlow)
-        } else {
+          const nodeGlow = 0.95 + interactPulse * 1.15 + scannerLift * 0.65
           _handNodeColor.setRGB(0.28 * nodeGlow, 1.55 * nodeGlow, 1.98 * nodeGlow)
         }
+        mesh.setColorAt(17, _scannerColor)
         mesh.setColorAt(25, _handNodeColor)
         mesh.instanceColor.needsUpdate = true
       }

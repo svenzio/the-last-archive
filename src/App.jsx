@@ -4,12 +4,17 @@ import { Physics } from '@react-three/rapier'
 import { Bloom, EffectComposer } from '@react-three/postprocessing'
 import { Perf } from 'r3f-perf'
 import { MuseumRoom } from './components/scene/MuseumRoom'
+import { MuseumVisitors } from './components/scene/MuseumVisitors'
 import { BedroomIntro3D } from './components/scene/BedroomIntro3D'
 import { PlayerController } from './components/scene/PlayerController'
 import { HudOverlay } from './components/scene/HudOverlay'
 import { ExhibitStand } from './components/exhibits/ExhibitStand'
+import { CartelAtlasLayer } from './components/exhibits/CartelAtlasLayer'
+import { RetroExhibitsLayer } from './components/exhibits/RetroExhibitsLayer'
 import { ArchiveModal } from './components/exhibits/ArchiveModal'
+import { LandingOverlay } from './components/ui/LandingOverlay'
 import { IntroOverlay } from './components/ui/IntroOverlay'
+import { Relief2026Overlay } from './components/ui/Relief2026Overlay'
 import { ArchiveIndex } from './components/ui/ArchiveIndex'
 import { EpilogueModal } from './components/ui/EpilogueModal'
 import { FrugalAssistant } from './components/ui/FrugalAssistant'
@@ -22,6 +27,7 @@ import { TeleportOverlay } from './components/ui/TeleportOverlay'
 import { ChronoShiftOverlay } from './components/ui/ChronoShiftOverlay'
 import { ModeSelectOverlay } from './components/ui/ModeSelectOverlay'
 import { PortalQuizModal } from './components/ui/PortalQuizModal'
+import { TutorialModal } from './components/ui/TutorialModal'
 import { BlackHoleOverlay } from './components/ui/BlackHoleOverlay'
 import { TimeRewind2006Overlay } from './components/ui/TimeRewind2006Overlay'
 import { useArchiveStore } from './store/useArchiveStore'
@@ -50,6 +56,9 @@ export default function App() {
             <BedroomIntroGate />
             <Physics gravity={[0, -9.81, 0]}>
               <MuseumRoom />
+              <MuseumVisitors />
+              <CartelAtlasLayer />
+              <RetroExhibitsLayer />
               {EXHIBITS.map((exhibit) => (
                 <ExhibitStand key={exhibit.id} exhibit={exhibit} />
               ))}
@@ -63,10 +72,12 @@ export default function App() {
         </Canvas>
       </div>
 
+      <LandingOverlay />
       <IntroOverlay />
       <HudOverlay />
       <ModeSelectOverlay />
       <PortalQuizModal />
+      <TutorialModal />
       <ArchiveModal />
       <ArchiveIndex />
       <EpilogueModal />
@@ -78,6 +89,7 @@ export default function App() {
       <TeleportOverlay />
       <ChronoShiftOverlay />
       <BlackHoleOverlay />
+      <Relief2026Overlay />
       <TimeRewind2006Overlay />
       <NotFoundOverlay />
     </main>

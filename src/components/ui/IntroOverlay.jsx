@@ -20,7 +20,6 @@ export function IntroOverlay() {
   const cinematicStartedAt = useArchiveStore((state) => state.cinematicStartedAt)
   const cinematicFadeOut = useArchiveStore((state) => state.cinematicFadeOut)
   const introRunId = useArchiveStore((state) => state.introRunId)
-  const enterArchive = useArchiveStore((state) => state.enterArchive)
   const finishCinematic = useArchiveStore((state) => state.finishCinematic)
   const setBedroomIntroActive = useArchiveStore((state) => state.setBedroomIntroActive)
 
@@ -220,58 +219,5 @@ export function IntroOverlay() {
     )
   }
 
-  if (hasEntered) return null
-
-  return (
-    <section className="intro-overlay" aria-labelledby="intro-title">
-      <div className="intro-panel">
-        <p className="intro-eyebrow">
-          NUIT DE L&apos;INFO 2026 // MUSÉE DES RÉUSSITES DE L&apos;HUMANITÉ · 2006–2046
-        </p>
-
-        <h1 id="intro-title" className="intro-title">
-          THE LAST ARCHIVE
-        </h1>
-
-        <p className="intro-subtitle">
-          Endormi le 3 décembre 2026 à Lille, vous vous réveillez vingt ans plus tard en 2046.
-          Explorez la galerie lumineuse, restaurez cinq avancées décisives de l&apos;Humanité et
-          ramenez-les vingt ans en arrière, jusqu&apos;en 2006.
-        </p>
-
-        <dl className="intro-controls">
-          <div className="intro-controls__row">
-            <dt>ZQSD / FLÈCHES</dt>
-            <dd>Déplacement dans la galerie</dd>
-          </div>
-          <div className="intro-controls__row">
-            <dt>SOURIS</dt>
-            <dd>Regard libre à la première personne</dd>
-          </div>
-          <div className="intro-controls__row">
-            <dt>CLIC / E</dt>
-            <dd>Restaurer une archive · Interagir</dd>
-          </div>
-          <div className="intro-controls__row">
-            <dt>V · I · T · C · L · F</dt>
-            <dd>Vocal · Guide IA · IoT · Bluff · Dédale · Forge</dd>
-          </div>
-        </dl>
-
-        <div className="intro-actions">
-          <button
-            type="button"
-            className="intro-enter-btn"
-            onClick={enterArchive}
-            autoFocus
-          >
-            ENTRER DANS L&apos;ARCHIVE
-          </button>
-          <span className="intro-audio-note">
-            INTRO 3D TEMPS RÉEL (24 S) · VOIX &amp; VILLE 2046 · 20 PISTES MP3
-          </span>
-        </div>
-      </div>
-    </section>
-  )
+  return null
 }

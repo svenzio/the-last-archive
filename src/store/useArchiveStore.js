@@ -7,10 +7,14 @@ function computeExhibitApproach(exhibit) {
   const [ex, , ez] = exhibit.position
   let px = 0
   let pz = 3.6
-  if (Math.abs(ex) > 0.5 || Math.abs(ez) > 0.5) {
+  if (Math.abs(ex) > 1.5) {
+    // Galerie à 2 rangées : approche proprement face au socle depuis l'allée centrale
+    px = ex > 0 ? ex - 2.65 : ex + 2.65
+    pz = ez + 0.35
+  } else if (Math.abs(ex) > 0.5 || Math.abs(ez) > 0.5) {
     const len = Math.hypot(ex, ez) || 1
-    px = ex - (ex / len) * 3.4
-    pz = ez - (ez / len) * 3.4
+    px = ex - (ex / len) * 3.0
+    pz = ez - (ez / len) * 3.0
   }
   const targetYaw = Math.atan2(-(ex - px), -(ez - pz))
   return {
@@ -30,10 +34,13 @@ const CLOSED_MODALS = {
   isForgeOpen: false,
   modeMenuOpen: false,
   portalQuizOpen: false,
+  tutorialOpen: false,
   ending2006Open: false,
+  relief2026Open: false,
 }
 
 export const useArchiveStore = create((set, get) => ({
+  hasStarted: false,
   hasEntered: false,
   introDone: false,
   bedroomIntroActive: false,
@@ -41,7 +48,7 @@ export const useArchiveStore = create((set, get) => ({
   isCinematicPlaying: false,
   cinematicStartedAt: 0,
   cinematicFadeOut: false,
-  eraMode: '2046',
+  eraMode: '2046', // '2046' (Musée du Futur) | '2006' (Musée Ancien) | '2026' (Retour chez soi)
   chronoShiftAt: 0,
   teleportState: null,
   isMuted: false,
@@ -49,14 +56,22 @@ export const useArchiveStore = create((set, get) => ({
   gameMode: 'story', // 'story' | 'free'
   modeMenuOpen: false,
   portalUnlocked: false,
+  quizStage: '2046', // '2046' (QCM 1 Futur) | '2006' (QCM 2 Rétro)
   quizPassed: false,
+  quiz1Passed: false,
+  quiz2Passed: false,
   quizBestScore: 0,
+  quiz1BestScore: 0,
+  quiz2BestScore: 0,
   portalQuizOpen: false,
+  tutorialOpen: false,
+  tutorialHintDismissed: false,
   collapsePhase: 'idle', // 'idle' | 'alert' | 'blackhole' | 'vortex' | 'respawn'
   collapseProgress: 0,
   collapseStartedAt: 0,
   collapseForcePlacement: null,
   storyCompleted: false,
+  relief2026Open: false,
   ending2006Open: false,
   ending2006StartedAt: 0,
   isIndexOpen: false,
@@ -75,28 +90,9 @@ export const useArchiveStore = create((set, get) => ({
   isPointerLocked: false,
   discoveredIds: [],
 
-  enterArchive: () => {
+  startStoryMode: () => {
     const { isMuted } = get()
-    soundEngine.start()
-    soundEngine.setMuted(isMuted)
-    narratorEngine.setMuted(isMuted)
-    soundEngine.startCinematicScore()
-    set((state) => ({
-      hasEntered: true,
-      introDone: false,
-      bedroomIntroActive: true,
-      introRunId: state.introRunId + 1,
-      isCinematicPlaying: true,
-      cinematicStartedAt: performance.now(),
-      cinematicFadeOut: false,
-    }))
-  },
-
-  setBedroomIntroActive: (active) =>
-    set((state) => (state.bedroomIntroActive === active ? state : { bedroomIntroActive: active })),
-
-  replayIntro: () => {
-    const { isMuted } = get()
+    soundEngine.resume()
     soundEngine.stopCollapseAlarm()
     soundEngine.start()
     soundEngine.setMuted(isMuted)
@@ -105,9 +101,143 @@ export const useArchiveStore = create((set, get) => ({
     set((state) => ({
       ...CLOSED_MODALS,
       is404Open: false,
+      hasStarted: true,
       hasEntered: true,
       introDone: false,
       bedroomIntroActive: true,
+      tutorialHintDismissed: false,
+      introRunId: state.introRunId + 1,
+      isCinematicPlaying: true,
+      cinematicStartedAt: performance.now(),
+      cinematicFadeOut: false,
+      gameMode: 'story',
+      eraMode: '2046',
+      quizStage: '2046',
+      quizPassed: false,
+      quiz1Passed: false,
+      quiz2Passed: false,
+      portalUnlocked: false,
+      storyCompleted: false,
+      collapsePhase: 'idle',
+      collapseProgress: 0,
+      collapseStartedAt: 0,
+      collapseForcePlacement: null,
+      teleportState: null,
+      hoveredExhibit: null,
+    }))
+  },
+
+  startFreeMode: () => {
+    const { isMuted } = get()
+    soundEngine.resume()
+    soundEngine.stopCollapseAlarm()
+    soundEngine.stopCinematicScore()
+    soundEngine.start()
+    soundEngine.setMuted(isMuted)
+    narratorEngine.setMuted(isMuted)
+    set((state) => ({
+      ...CLOSED_MODALS,
+      is404Open: false,
+      hasStarted: true,
+      hasEntered: true,
+      introDone: true,
+      bedroomIntroActive: false,
+      isCinematicPlaying: false,
+      cinematicFadeOut: false,
+      tutorialHintDismissed: false,
+      gameMode: 'free',
+      eraMode: '2046',
+      quizStage: '2046',
+      portalUnlocked: true,
+      collapsePhase: 'idle',
+      collapseProgress: 0,
+      collapseStartedAt: 0,
+      collapseForcePlacement: null,
+      teleportState: null,
+      hoveredExhibit: null,
+      recenterNonce: state.recenterNonce + 1,
+    }))
+  },
+
+  returnToLanding: () => {
+    narratorEngine.stop()
+    soundEngine.stopCollapseAlarm()
+    soundEngine.stopCinematicScore()
+    set((state) => ({
+      ...CLOSED_MODALS,
+      is404Open: false,
+      hasStarted: false,
+      hasEntered: false,
+      introDone: false,
+      bedroomIntroActive: false,
+      isCinematicPlaying: false,
+      cinematicFadeOut: false,
+      gameMode: 'story',
+      eraMode: '2046',
+      quizStage: '2046',
+      quizPassed: false,
+      quiz1Passed: false,
+      quiz2Passed: false,
+      quizBestScore: 0,
+      quiz1BestScore: 0,
+      quiz2BestScore: 0,
+      portalUnlocked: false,
+      storyCompleted: false,
+      discoveredIds: [],
+      isComplete: false,
+      tutorialHintDismissed: false,
+      collapsePhase: 'idle',
+      collapseProgress: 0,
+      collapseStartedAt: 0,
+      collapseForcePlacement: null,
+      teleportState: null,
+      hoveredExhibit: null,
+      recenterNonce: state.recenterNonce + 1,
+    }))
+  },
+
+  enterFreeVisitFromEnding: () => {
+    soundEngine.resume()
+    set((state) => ({
+      ...CLOSED_MODALS,
+      hasStarted: true,
+      hasEntered: true,
+      introDone: true,
+      bedroomIntroActive: false,
+      isCinematicPlaying: false,
+      gameMode: 'free',
+      eraMode: '2046',
+      quizStage: '2046',
+      portalUnlocked: true,
+      storyCompleted: true,
+      relief2026Open: false,
+      recenterNonce: state.recenterNonce + 1,
+    }))
+  },
+
+  enterArchive: () => {
+    get().startStoryMode()
+  },
+
+  setBedroomIntroActive: (active) =>
+    set((state) => (state.bedroomIntroActive === active ? state : { bedroomIntroActive: active })),
+
+  replayIntro: () => {
+    const { isMuted } = get()
+    soundEngine.resume()
+    soundEngine.stopCollapseAlarm()
+    soundEngine.start()
+    soundEngine.setMuted(isMuted)
+    narratorEngine.setMuted(isMuted)
+    soundEngine.startCinematicScore()
+    set((state) => ({
+      ...CLOSED_MODALS,
+      is404Open: false,
+      hasStarted: true,
+      hasEntered: true,
+      introDone: false,
+      bedroomIntroActive: true,
+      tutorialHintDismissed: false,
       introRunId: state.introRunId + 1,
       isCinematicPlaying: true,
       cinematicStartedAt: performance.now(),
@@ -127,6 +257,7 @@ export const useArchiveStore = create((set, get) => ({
     soundEngine.stopCinematicScore()
     const doRecenter = shouldRecenter !== false
     set((state) => ({
+      hasStarted: true,
       hasEntered: true,
       introDone: true,
       bedroomIntroActive: false,
@@ -152,8 +283,9 @@ export const useArchiveStore = create((set, get) => ({
       return {
         gameMode: 'story',
         modeMenuOpen: false,
-        eraMode: '2046',
-        portalUnlocked: state.quizPassed,
+        eraMode: state.eraMode === '2006' ? '2006' : '2046',
+        quizStage: state.eraMode === '2006' ? '2006' : '2046',
+        portalUnlocked: state.quiz1Passed,
       }
     }),
 
@@ -165,23 +297,82 @@ export const useArchiveStore = create((set, get) => ({
 
   closeModeMenu: () => set({ modeMenuOpen: false }),
 
-  openPortalQuiz: () =>
-    set({
-      ...CLOSED_MODALS,
-      portalQuizOpen: true,
+  openPortalQuiz: (forcedStage) =>
+    set((state) => {
+      const nextStage =
+        forcedStage === '2006' || forcedStage === '2046'
+          ? forcedStage
+          : state.eraMode === '2006'
+            ? '2006'
+            : '2046'
+      return {
+        ...CLOSED_MODALS,
+        quizStage: nextStage,
+        portalQuizOpen: true,
+      }
     }),
 
   closePortalQuiz: () => set({ portalQuizOpen: false }),
 
-  submitPortalQuiz: (scorePercent) =>
+  openTutorial: () =>
+    set({
+      ...CLOSED_MODALS,
+      tutorialOpen: true,
+      tutorialHintDismissed: true,
+    }),
+
+  closeTutorial: () => set({ tutorialOpen: false }),
+
+  toggleTutorial: () =>
+    set((state) =>
+      state.tutorialOpen
+        ? { tutorialOpen: false }
+        : {
+            ...CLOSED_MODALS,
+            tutorialOpen: true,
+            tutorialHintDismissed: true,
+          },
+    ),
+
+  dismissTutorialHint: () =>
+    set((state) => (state.tutorialHintDismissed ? state : { tutorialHintDismissed: true })),
+
+  submitPortalQuiz: (scorePercent, explicitStage) =>
     set((state) => {
       const clampedScore = Math.max(0, Math.min(100, Math.round(scorePercent)))
       const passedNow = clampedScore >= 80
-      const nextPassed = state.quizPassed || passedNow
+      const stage =
+        explicitStage === '2006' || explicitStage === '2046'
+          ? explicitStage
+          : state.quizStage || (state.eraMode === '2006' ? '2006' : '2046')
+
+      if (stage === '2006') {
+        const nextQ2 = state.quiz2Passed || passedNow
+        const bothDone = nextQ2 && (state.quiz1Passed || state.gameMode === 'story')
+        return {
+          quiz2BestScore: Math.max(state.quiz2BestScore, clampedScore),
+          quiz2Passed: nextQ2,
+          quizPassed: state.quiz1Passed || nextQ2,
+          quizBestScore: Math.max(state.quizBestScore, clampedScore),
+          portalUnlocked: state.gameMode === 'free' || state.quiz1Passed || nextQ2,
+          ...(passedNow && bothDone
+            ? {
+                storyCompleted: true,
+                eraMode: '2026',
+                portalQuizOpen: false,
+                relief2026Open: true,
+              }
+            : {}),
+        }
+      }
+
+      const nextQ1 = state.quiz1Passed || passedNow
       return {
+        quiz1BestScore: Math.max(state.quiz1BestScore, clampedScore),
         quizBestScore: Math.max(state.quizBestScore, clampedScore),
-        quizPassed: nextPassed,
-        portalUnlocked: state.gameMode === 'free' || nextPassed,
+        quiz1Passed: nextQ1,
+        quizPassed: nextQ1,
+        portalUnlocked: state.gameMode === 'free' || nextQ1,
       }
     }),
 
@@ -203,8 +394,10 @@ export const useArchiveStore = create((set, get) => ({
     set({
       ...CLOSED_MODALS,
       is404Open: false,
+      hasStarted: true,
       hasEntered: true,
       introDone: true,
+      bedroomIntroActive: false,
       isCinematicPlaying: false,
       teleportState: null,
       hoveredExhibit: null,
@@ -234,7 +427,7 @@ export const useArchiveStore = create((set, get) => ({
       return {
         collapsePhase: phase,
         collapseProgress: progressByPhase[phase] ?? state.collapseProgress,
-        eraMode: phase === 'respawn' ? '2026' : state.eraMode,
+        eraMode: phase === 'respawn' ? '2006' : state.eraMode,
       }
     }),
 
@@ -243,9 +436,9 @@ export const useArchiveStore = create((set, get) => ({
     soundEngine.stopCollapseAlarm()
     set((state) => ({
       ...CLOSED_MODALS,
-      eraMode: '2026',
-      storyCompleted: true,
-      portalUnlocked: true,
+      eraMode: '2006',
+      quizStage: '2006',
+      portalUnlocked: state.gameMode === 'free',
       collapsePhase: 'idle',
       collapseProgress: 0,
       collapseStartedAt: 0,
@@ -262,8 +455,10 @@ export const useArchiveStore = create((set, get) => ({
     set({
       ...CLOSED_MODALS,
       is404Open: false,
+      hasStarted: true,
       hasEntered: true,
       introDone: true,
+      bedroomIntroActive: false,
       isCinematicPlaying: false,
       collapsePhase: 'idle',
       collapseProgress: 0,
@@ -287,11 +482,26 @@ export const useArchiveStore = create((set, get) => ({
   toggleEraMode: () => {
     const state = get()
     if (!state.introDone || state.isCinematicPlaying || state.teleportState) return
-    const nextEra = state.eraMode === '2046' ? '2026' : '2046'
-    soundEngine.playChronoShift(nextEra)
+    const nextEra = state.eraMode === '2046' ? '2006' : '2046'
+    soundEngine.playChronoShift(nextEra === '2006' ? '2026' : '2046')
     set({
       eraMode: nextEra,
+      quizStage: nextEra === '2006' ? '2006' : '2046',
       chronoShiftAt: performance.now(),
+      hoveredExhibit: null,
+    })
+  },
+
+  setEraMode: (targetEra) => {
+    const state = get()
+    const nextEra = targetEra === '2006' ? '2006' : '2046'
+    if (state.eraMode === nextEra) return
+    soundEngine.playChronoShift(nextEra === '2006' ? '2026' : '2046')
+    set({
+      eraMode: nextEra,
+      quizStage: nextEra,
+      chronoShiftAt: performance.now(),
+      hoveredExhibit: null,
     })
   },
 
@@ -426,17 +636,26 @@ export const useArchiveStore = create((set, get) => ({
       ...CLOSED_MODALS,
       discoveredIds: [],
       isComplete: false,
+      hasStarted: true,
+      hasEntered: true,
       introDone: true,
+      bedroomIntroActive: false,
       isCinematicPlaying: false,
       eraMode: '2046',
+      quizStage: '2046',
       quizPassed: false,
+      quiz1Passed: false,
+      quiz2Passed: false,
       quizBestScore: 0,
+      quiz1BestScore: 0,
+      quiz2BestScore: 0,
       portalUnlocked: state.gameMode === 'free',
       collapsePhase: 'idle',
       collapseProgress: 0,
       collapseStartedAt: 0,
       collapseForcePlacement: null,
       storyCompleted: false,
+      relief2026Open: false,
       teleportState: null,
       hoveredExhibit: null,
       recenterNonce: state.recenterNonce + 1,
@@ -450,7 +669,8 @@ export const useArchiveStore = create((set, get) => ({
       const nextDiscovered = alreadyDiscovered
         ? state.discoveredIds
         : [...state.discoveredIds, exhibit.id]
-      const nextComplete = nextDiscovered.length >= EXHIBITS.length
+      const futureDoneCount = EXHIBITS.filter((ex) => nextDiscovered.includes(ex.id)).length
+      const nextComplete = futureDoneCount >= EXHIBITS.length
 
       if (state.hasEntered) {
         soundEngine.playOpenArchive()

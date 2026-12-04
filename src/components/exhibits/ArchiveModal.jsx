@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef } from 'react'
 import { useArchiveStore } from '../../store/useArchiveStore'
 import { EXHIBITS } from '../../data/exhibitData'
+import { RETRO_EXHIBITS } from '../../data/retroExhibitsData'
 import { narratorEngine } from '../../ai/narratorEngine'
 import { ArchiveVideoPlayer } from './ArchiveVideoPlayer'
 
@@ -72,11 +73,12 @@ export function ArchiveModal() {
     clearSelectedExhibit()
   }
 
+  const activeList = selectedExhibit?.era === '2006' ? RETRO_EXHIBITS : EXHIBITS
   const currentIdx = selectedExhibit
-    ? EXHIBITS.findIndex((ex) => ex.id === selectedExhibit.id)
+    ? activeList.findIndex((ex) => ex.id === selectedExhibit.id)
     : -1
   const nextExhibit =
-    currentIdx >= 0 ? EXHIBITS[(currentIdx + 1) % EXHIBITS.length] : EXHIBITS[0]
+    currentIdx >= 0 ? activeList[(currentIdx + 1) % activeList.length] : activeList[0]
 
   const handleNextArchive = () => {
     narratorEngine.stop()
@@ -118,9 +120,11 @@ export function ArchiveModal() {
           </header>
 
           <div ref={scrollRef} className="archive-sheet__scroll">
-            <div className="archive-sheet__media">
-              <ArchiveVideoPlayer key={selectedExhibit.id} exhibit={selectedExhibit} />
-            </div>
+            {selectedExhibit.era !== '2006' && (
+              <div className="archive-sheet__media">
+                <ArchiveVideoPlayer key={selectedExhibit.id} exhibit={selectedExhibit} />
+              </div>
+            )}
 
             <dl className="archive-meta">
               <div className="archive-meta__item">
@@ -198,7 +202,7 @@ export function ArchiveModal() {
 
           <footer className="archive-sheet__footer archive-modal-footer">
             <span className="archive-sheet__hint">
-              ARCHIVE {currentIdx + 1} / {EXHIBITS.length} · ÉCHAP POUR REPRENDRE
+              ARCHIVE {currentIdx + 1} / {activeList.length} · ÉCHAP POUR REPRENDRE
             </span>
             <div className="archive-footer-actions">
               <button

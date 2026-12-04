@@ -106,6 +106,8 @@ export function PlayerController() {
   const isForgeOpen = useArchiveStore((state) => state.isForgeOpen)
   const modeMenuOpen = useArchiveStore((state) => state.modeMenuOpen)
   const portalQuizOpen = useArchiveStore((state) => state.portalQuizOpen)
+  const tutorialOpen = useArchiveStore((state) => state.tutorialOpen)
+  const relief2026Open = useArchiveStore((state) => state.relief2026Open)
   const ending2006Open = useArchiveStore((state) => state.ending2006Open)
   const is404Open = useArchiveStore((state) => state.is404Open)
   const teleportState = useArchiveStore((state) => state.teleportState)
@@ -192,6 +194,8 @@ export function PlayerController() {
         isForgeOpen ||
         modeMenuOpen ||
         portalQuizOpen ||
+        tutorialOpen ||
+        relief2026Open ||
         is404Open) &&
       document.pointerLockElement
     ) {
@@ -202,6 +206,7 @@ export function PlayerController() {
     isCinematicPlaying,
     collapsePhase,
     ending2006Open,
+    relief2026Open,
     selectedExhibit,
     isIndexOpen,
     isEpilogueOpen,
@@ -212,6 +217,7 @@ export function PlayerController() {
     isForgeOpen,
     modeMenuOpen,
     portalQuizOpen,
+    tutorialOpen,
     is404Open,
   ])
 
@@ -361,6 +367,8 @@ export function PlayerController() {
       state.isForgeOpen ||
       state.modeMenuOpen ||
       state.portalQuizOpen ||
+      state.tutorialOpen ||
+      state.relief2026Open ||
       state.is404Open
 
     let isDragging = false
@@ -453,6 +461,20 @@ export function PlayerController() {
             geometries: gl.info.memory.geometries,
           }
         },
+        getSceneMetrics: () => {
+          const { scene } = getThree()
+          const visitorsGroup = scene.getObjectByName('museum-visitors-3d')
+          const retroGroup = scene.getObjectByName('retro-exhibits-2006')
+          const cones = scene.getObjectByName('instanced-projection-cones')
+          const rings = scene.getObjectByName('instanced-architectural-rings')
+          return {
+            hasVisitors: Boolean(visitorsGroup && visitorsGroup.visible),
+            visitorMeshCount: visitorsGroup ? visitorsGroup.children.length : 0,
+            hasRetroExhibits: Boolean(retroGroup && retroGroup.visible),
+            sciFiConesVisible: Boolean(cones && cones.visible),
+            sciFiRingsVisible: Boolean(rings && rings.visible),
+          }
+        },
         applyLookDelta,
       }
     }
@@ -519,6 +541,8 @@ export function PlayerController() {
         state.isForgeOpen ||
         state.modeMenuOpen ||
         state.portalQuizOpen ||
+        state.tutorialOpen ||
+        state.relief2026Open ||
         state.ending2006Open ||
         state.is404Open
       ) {
@@ -530,15 +554,28 @@ export function PlayerController() {
       _raycaster.setFromCamera(_centerNdc, camera)
       _raycaster.far = INTERACT_DISTANCE
       const hits = _raycaster.intersectObjects(scene.children, true)
+      const resolveHitExhibit = (hit) => {
+        if (!hit?.object?.userData) return null
+        if (hit.object.userData.exhibitData) return hit.object.userData.exhibitData
+        if (
+          Array.isArray(hit.object.userData.atlasExhibits) &&
+          typeof hit.instanceId === 'number'
+        ) {
+          return hit.object.userData.atlasExhibits[hit.instanceId] || null
+        }
+        return null
+      }
+
       const hitTarget = hits.find(
         (hit) =>
-          hit.object?.userData?.exhibitData ||
+          Boolean(resolveHitExhibit(hit)) ||
           (!state.portalUnlocked && hit.object?.userData?.isLockedPortal) ||
           ((state.portalUnlocked || state.isComplete) && hit.object?.userData?.isMonolith),
       )
 
-      if (hitTarget?.object?.userData?.exhibitData) {
-        state.selectExhibit(hitTarget.object.userData.exhibitData)
+      const hitExhibit = resolveHitExhibit(hitTarget)
+      if (hitExhibit) {
+        state.selectExhibit(hitExhibit)
       } else if (hitTarget?.object?.userData?.isLockedPortal && !state.portalUnlocked) {
         state.openPortalQuiz()
       } else if (
@@ -615,6 +652,8 @@ export function PlayerController() {
         state.isForgeOpen ||
         state.modeMenuOpen ||
         state.portalQuizOpen ||
+        state.tutorialOpen ||
+        state.relief2026Open ||
         state.is404Open
       ) {
         return
@@ -627,6 +666,9 @@ export function PlayerController() {
           event.preventDefault()
         }
         keysRef.current[key] = true
+        if (!state.tutorialHintDismissed) {
+          state.dismissTutorialHint()
+        }
       }
       if (
         state.collapsePhase === 'idle' &&
@@ -687,6 +729,8 @@ export function PlayerController() {
       isForgeOpen: forgeOpen,
       modeMenuOpen: modeOpen,
       portalQuizOpen: quizOpen,
+      tutorialOpen: helpOpen,
+      relief2026Open: reliefOpen,
       is404Open: error404Open,
       teleportState: activeTeleport,
       collapsePhase,
@@ -1018,7 +1062,7 @@ export function PlayerController() {
         playerMotionRef.current.yaw = 0
         playerMotionRef.current.pitch = respawnPitch
         playerMotionRef.current.speed = 0
-        playerMotionRef.current.eraMode = '2026'
+        playerMotionRef.current.eraMode = '2006'
         playerMotionRef.current.respawnPulse = Math.sin(ru * Math.PI)
         flushBodySync()
 
@@ -1072,6 +1116,8 @@ export function PlayerController() {
       forgeOpen ||
       modeOpen ||
       quizOpen ||
+      helpOpen ||
+      reliefOpen ||
       error404Open
 
     if (isBlocked) {
@@ -1146,9 +1192,10 @@ export function PlayerController() {
     playerMotionRef.current.respawnPulse = 0
     flushBodySync()
 
-    // Déclencheur automatique de la séquence catastrophe en Salle 2 (Mode Histoire uniquement, z < -15.5)
+    // Déclencheur automatique de la séquence catastrophe en Salle 2 (Mode Histoire en 2046 uniquement, z < -15.5)
     if (
       gameMode === 'story' &&
+      state.eraMode === '2046' &&
       !storyCompleted &&
       portalUnlocked &&
       collapsePhase === 'idle' &&
@@ -1190,14 +1237,21 @@ export function PlayerController() {
       _raycaster.setFromCamera(_centerNdc, camera)
       _raycaster.far = INTERACT_DISTANCE
       const hits = _raycaster.intersectObjects(scene.children, true)
-      const hitObj = hits.find(
+      const hitEntry = hits.find(
         (hit) =>
           hit.object?.userData?.exhibitData ||
+          (Array.isArray(hit.object?.userData?.atlasExhibits) && typeof hit.instanceId === 'number') ||
           (!portalUnlocked && hit.object?.userData?.isLockedPortal) ||
           ((portalUnlocked || complete) && hit.object?.userData?.isMonolith),
-      )?.object
+      )
+      const hitObj = hitEntry?.object
+      const atlasEx =
+        hitObj?.userData?.atlasExhibits && typeof hitEntry?.instanceId === 'number'
+          ? hitObj.userData.atlasExhibits[hitEntry.instanceId]
+          : null
       const hitTarget =
         hitObj?.userData?.exhibitData ??
+        atlasEx ??
         hitObj?.userData?.portalData ??
         (storyCompleted || gameMode === 'free'
           ? hitObj?.userData?.sleepData

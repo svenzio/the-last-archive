@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef } from 'react'
 import { useArchiveStore } from '../../store/useArchiveStore'
 import { EXHIBITS } from '../../data/exhibitData'
+import { RETRO_EXHIBITS } from '../../data/retroExhibitsData'
 
 export function ArchiveIndex() {
   const dialogRef = useRef(null)
@@ -10,6 +11,9 @@ export function ArchiveIndex() {
   const discoveredIds = useArchiveStore((state) => state.discoveredIds)
   const portalUnlocked = useArchiveStore((state) => state.portalUnlocked)
   const gameMode = useArchiveStore((state) => state.gameMode)
+  const eraMode = useArchiveStore((state) => state.eraMode)
+  const activeExhibits = eraMode === '2006' ? RETRO_EXHIBITS : EXHIBITS
+  const activeDiscoveredCount = activeExhibits.filter((ex) => discoveredIds.includes(ex.id)).length
   const setIndexOpen = useArchiveStore((state) => state.setIndexOpen)
   const selectExhibit = useArchiveStore((state) => state.selectExhibit)
   const teleportToExhibit = useArchiveStore((state) => state.teleportToExhibit)
@@ -94,7 +98,7 @@ export function ArchiveIndex() {
                 /
               </span>
               <span>
-                {discoveredIds.length} / {EXHIBITS.length} ARCHIVES CONSULTÉES
+                {activeDiscoveredCount} / {activeExhibits.length} ARCHIVES CONSULTÉES ({eraMode === '2006' ? '2006' : '2046'})
               </span>
             </div>
             <h1 id={titleId} className="archive-sheet__title">
@@ -108,7 +112,7 @@ export function ArchiveIndex() {
           </header>
 
           <ul className="index-list">
-            {EXHIBITS.map((exhibit, idx) => {
+            {activeExhibits.map((exhibit, idx) => {
               const discovered = discoveredIds.includes(exhibit.id)
               return (
                 <li
