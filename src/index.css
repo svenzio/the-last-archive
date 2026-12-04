@@ -585,18 +585,18 @@ dialog.archive-index-dialog {
 
 .index-session-controls__grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
 }
 
 .index-demo-btn {
   appearance: none;
-  padding: 9px 10px;
+  padding: 7px 10px;
   border: 1px solid var(--hairline-strong);
   background: rgba(14, 19, 30, 0.92);
   color: var(--ink-primary);
   font-family: var(--font-mono);
-  font-size: 0.64rem;
+  font-size: 0.63rem;
   font-weight: 500;
   letter-spacing: 0.09em;
   text-align: center;
@@ -633,6 +633,18 @@ dialog.archive-index-dialog {
   border-color: #f43f5e;
   background: rgba(244, 63, 94, 0.16);
   color: #ffe4e6;
+}
+
+.index-demo-btn--ending {
+  border-color: rgba(130, 201, 158, 0.48);
+  color: #dff5e7;
+}
+
+.index-demo-btn--ending:hover,
+.index-demo-btn--ending:focus-visible {
+  border-color: #82c99e;
+  background: rgba(130, 201, 158, 0.15);
+  color: #ffffff;
 }
 
 .index-footer {
@@ -700,6 +712,7 @@ dialog.epilogue-dialog {
   -webkit-backdrop-filter: none;
 }
 
+.cinema-intro--live3d,
 .cinema-intro--wakeup {
   background: transparent;
 }
@@ -3728,4 +3741,239 @@ dialog.portal-quiz-dialog {
   border-color: #f59e0b;
   color: #ffd58a;
   outline: none;
+}
+
+
+/* ---------------- FINALE NARRATIVE : RETOUR EN 2006 (CRT SOBRE & AUTHENTIQUE) ---------------- */
+
+.ending-2006-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 68;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  pointer-events: auto;
+}
+
+.ending-2006-overlay--crt {
+  background: radial-gradient(circle at 50% 42%, #191d24 0%, #0d1015 68%, #07090c 100%);
+}
+
+.ending-2006-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+.crt2006-shell {
+  width: min(820px, 100%);
+  padding: 16px;
+  border-radius: 10px;
+  background: linear-gradient(160deg, #252930 0%, #171a20 100%);
+  border: 1px solid rgba(226, 218, 204, 0.16);
+  box-shadow:
+    0 28px 68px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 rgba(255, 252, 244, 0.08);
+}
+
+.crt2006-screen {
+  position: relative;
+  border-radius: 6px;
+  background: radial-gradient(ellipse at 50% 35%, #151c19 0%, #0d1210 68%, #080b0a 100%);
+  border: 1px solid rgba(152, 186, 162, 0.24);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.crt2006-screen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0) 0px,
+      rgba(0, 0, 0, 0) 2px,
+      rgba(0, 0, 0, 0.16) 3px
+    ),
+    radial-gradient(ellipse at center, transparent 58%, rgba(0, 0, 0, 0.48) 100%);
+}
+
+.crt2006-topbar {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 11px 22px;
+  border-bottom: 1px solid rgba(152, 186, 162, 0.2);
+  background: rgba(8, 12, 10, 0.72);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  color: #a8bfa9;
+}
+
+.crt2006-badge {
+  color: #e2b46b;
+  font-weight: 600;
+}
+
+.crt2006-body {
+  position: relative;
+  z-index: 1;
+  padding: 22px 26px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.crt2006-kicker {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.16em;
+  color: #82c99e;
+}
+
+.crt2006-title {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: clamp(1.22rem, 2.3vw, 1.65rem);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  line-height: 1.24;
+  color: #f3ede0;
+}
+
+.crt2006-lead {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 0.9rem;
+  line-height: 1.56;
+  color: #d6d0c4;
+}
+
+.crt2006-archive-box {
+  margin-top: 4px;
+  border: 1px solid rgba(152, 186, 162, 0.22);
+  background: rgba(7, 11, 9, 0.62);
+}
+
+.crt2006-archive-box__head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 14px;
+  border-bottom: 1px solid rgba(152, 186, 162, 0.18);
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  letter-spacing: 0.12em;
+  color: #e2b46b;
+}
+
+.crt2006-list {
+  list-style: none;
+  margin: 0;
+  padding: 6px 14px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.crt2006-list__item {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 0;
+  border-bottom: 1px dashed rgba(152, 186, 162, 0.12);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+}
+
+.crt2006-list__item:last-child {
+  border-bottom: none;
+}
+
+.crt2006-list__year {
+  color: #e2b46b;
+  font-weight: 600;
+}
+
+.crt2006-list__name {
+  color: #eee9de;
+}
+
+.crt2006-list__status {
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+  color: #9cb4a3;
+}
+
+.crt2006-list__status--ok {
+  color: #82c99e;
+}
+
+.crt2006-footer {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 26px 18px;
+  border-top: 1px solid rgba(152, 186, 162, 0.18);
+  background: rgba(8, 12, 10, 0.68);
+}
+
+.crt2006-btn {
+  appearance: none;
+  padding: 10px 18px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.crt2006-btn:focus-visible {
+  outline: 2px solid #f3ede0;
+  outline-offset: 2px;
+}
+
+.crt2006-btn--primary {
+  border: 1px solid #82c99e;
+  background: rgba(130, 201, 158, 0.18);
+  color: #f3ede0;
+}
+
+.crt2006-btn--primary:hover,
+.crt2006-btn--primary:focus-visible {
+  background: #82c99e;
+  color: #0b100d;
+}
+
+.crt2006-btn--secondary {
+  border: 1px solid rgba(226, 180, 107, 0.56);
+  background: transparent;
+  color: #e2b46b;
+}
+
+.crt2006-btn--secondary:hover,
+.crt2006-btn--secondary:focus-visible {
+  border-color: #e2b46b;
+  background: rgba(226, 180, 107, 0.16);
+  color: #fff6e5;
 }

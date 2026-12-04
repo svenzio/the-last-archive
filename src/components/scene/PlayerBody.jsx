@@ -126,7 +126,14 @@ export function PlayerBody({ motionRef, syncRef }) {
       if (!mesh || !motion || !threeState?.clock) return
 
       const t = threeState.clock.elapsedTime
-      const { hasEntered, isCinematicPlaying, teleportState, collapsePhase } = useArchiveStore.getState()
+      const { hasEntered, isCinematicPlaying, bedroomIntroActive, teleportState, collapsePhase } =
+        useArchiveStore.getState()
+
+      if (bedroomIntroActive) {
+        mesh.visible = false
+        return
+      }
+      mesh.visible = true
 
       const wakeUpProgress = motion.wakeUpProgress ?? 0
       const isWakeUpView = isCinematicPlaying && wakeUpProgress > 0

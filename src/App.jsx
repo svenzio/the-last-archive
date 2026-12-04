@@ -4,6 +4,7 @@ import { Physics } from '@react-three/rapier'
 import { Bloom, EffectComposer } from '@react-three/postprocessing'
 import { Perf } from 'r3f-perf'
 import { MuseumRoom } from './components/scene/MuseumRoom'
+import { BedroomIntro3D } from './components/scene/BedroomIntro3D'
 import { PlayerController } from './components/scene/PlayerController'
 import { HudOverlay } from './components/scene/HudOverlay'
 import { ExhibitStand } from './components/exhibits/ExhibitStand'
@@ -22,7 +23,16 @@ import { ChronoShiftOverlay } from './components/ui/ChronoShiftOverlay'
 import { ModeSelectOverlay } from './components/ui/ModeSelectOverlay'
 import { PortalQuizModal } from './components/ui/PortalQuizModal'
 import { BlackHoleOverlay } from './components/ui/BlackHoleOverlay'
+import { TimeRewind2006Overlay } from './components/ui/TimeRewind2006Overlay'
+import { useArchiveStore } from './store/useArchiveStore'
 import { EXHIBITS } from './data/exhibitData'
+
+// Monte la chambre 3D uniquement pendant la séquence chambre (0..19.25 s) -> +0 draw call sur l'accueil et en jeu
+function BedroomIntroGate() {
+  const bedroomIntroActive = useArchiveStore((state) => state.bedroomIntroActive)
+  if (!bedroomIntroActive) return null
+  return <BedroomIntro3D />
+}
 
 export default function App() {
   return (
@@ -37,6 +47,7 @@ export default function App() {
           {import.meta.env.DEV && <Perf position="top-left" />}
 
           <Suspense fallback={null}>
+            <BedroomIntroGate />
             <Physics gravity={[0, -9.81, 0]}>
               <MuseumRoom />
               {EXHIBITS.map((exhibit) => (
@@ -67,6 +78,7 @@ export default function App() {
       <TeleportOverlay />
       <ChronoShiftOverlay />
       <BlackHoleOverlay />
+      <TimeRewind2006Overlay />
       <NotFoundOverlay />
     </main>
   )

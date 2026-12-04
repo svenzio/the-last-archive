@@ -14,6 +14,7 @@ export function HudOverlay() {
   const collapsePhase = useArchiveStore((state) => state.collapsePhase)
   const modeMenuOpen = useArchiveStore((state) => state.modeMenuOpen)
   const portalQuizOpen = useArchiveStore((state) => state.portalQuizOpen)
+  const ending2006Open = useArchiveStore((state) => state.ending2006Open)
   const isComplete = useArchiveStore((state) => state.isComplete)
   const isIndexOpen = useArchiveStore((state) => state.isIndexOpen)
   const isEpilogueOpen = useArchiveStore((state) => state.isEpilogueOpen)
@@ -48,6 +49,7 @@ export function HudOverlay() {
         state.isCinematicPlaying ||
         state.teleportState ||
         state.collapsePhase !== 'idle' ||
+        state.ending2006Open ||
         state.is404Open
       ) {
         return
@@ -132,6 +134,7 @@ export function HudOverlay() {
     isForgeOpen ||
     modeMenuOpen ||
     portalQuizOpen ||
+    ending2006Open ||
     is404Open
   ) {
     return null

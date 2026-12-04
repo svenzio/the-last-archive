@@ -1,4 +1,4 @@
-const CACHE_NAME = 'the-last-archive-v3'
+const CACHE_NAME = 'the-last-archive-v5'
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -14,6 +14,16 @@ const CORE_ASSETS = [
   './audio/solar-swell.mp3',
   './audio/glass-shatter.mp3',
   './audio/awakening-chime.mp3',
+  './audio/bed-sheets-rustle.mp3',
+  './audio/alarm-2046.mp3',
+  './audio/shock-tinnitus.mp3',
+  './audio/faint-thud.mp3',
+  './audio/rewind-2006.mp3',
+  './audio/lofi-2006-room.mp3',
+  './audio/city-2046-ambience.mp3',
+  './audio/voice-wakeup.mp3',
+  './audio/voice-shock-2046.mp3',
+  './audio/voice-faint.mp3',
 ]
 
 self.addEventListener('install', (event) => {

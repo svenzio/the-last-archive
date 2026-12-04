@@ -17,6 +17,7 @@ export function ArchiveIndex() {
   const replayIntro = useArchiveStore((state) => state.replayIntro)
   const openModeMenu = useArchiveStore((state) => state.openModeMenu)
   const triggerRoom2Collapse = useArchiveStore((state) => state.triggerRoom2Collapse)
+  const triggerEnding2006 = useArchiveStore((state) => state.triggerEnding2006)
   const set404Open = useArchiveStore((state) => state.set404Open)
 
   useEffect(() => {
@@ -192,6 +193,14 @@ export function ArchiveIndex() {
                 onClick={() => triggerRoom2Collapse(true)}
               >
                 DÉMO TROU NOIR (SALLE 2)
+              </button>
+              <button
+                type="button"
+                className="index-demo-btn index-demo-btn--ending"
+                data-testid="btn-demo-ending-2006"
+                onClick={triggerEnding2006}
+              >
+                FINALE : RETOUR EN 2006
               </button>
             </div>
           </section>

@@ -287,6 +287,7 @@ export function ExhibitStand({ exhibit }) {
   const selectExhibit = useArchiveStore((state) => state.selectExhibit)
   const setHoveredExhibit = useArchiveStore((state) => state.setHoveredExhibit)
   const isDiscovered = useArchiveStore((state) => state.discoveredIds.includes(exhibit.id))
+  const bedroomIntroActive = useArchiveStore((state) => state.bedroomIntroActive)
 
   const userData = useMemo(() => ({ exhibitData: exhibit }), [exhibit])
   const colorObj = useMemo(
@@ -316,8 +317,9 @@ export function ExhibitStand({ exhibit }) {
   }, [])
 
   useFrame((state, delta) => {
-    const elapsed = state.clock.elapsedTime
     const storeState = useArchiveStore.getState()
+    if (storeState.bedroomIntroActive) return
+    const elapsed = state.clock.elapsedTime
     const discoveredCount = storeState.discoveredIds.length
     const is2026 = storeState.eraMode === '2026'
     const stability = Math.min(1, 0.2 + discoveredCount * 0.16)
@@ -389,60 +391,62 @@ export function ExhibitStand({ exhibit }) {
         <CylinderCollider args={[0.65, 1.38]} position={[0, 0.65, 0]} />
       </RigidBody>
 
-      {/* Cartel holographique 3D flottant haute lisibilité devant le socle */}
-      {cartelTexture && (
-        <group rotation={[0, exhibit.plaqueRotationY ?? 0, 0]}>
-          <mesh
-            ref={cartelMeshRef}
-            geometry={SHARED_CARTEL_GEO}
-            position={[0, 1.08, 1.38]}
-            rotation={[-0.22, 0, 0]}
+      <group visible={!bedroomIntroActive}>
+        {/* Cartel holographique 3D flottant haute lisibilité devant le socle */}
+        {cartelTexture && (
+          <group rotation={[0, exhibit.plaqueRotationY ?? 0, 0]}>
+            <mesh
+              ref={cartelMeshRef}
+              geometry={SHARED_CARTEL_GEO}
+              position={[0, 1.08, 1.38]}
+              rotation={[-0.22, 0, 0]}
+              onClick={handleClick}
+              onPointerOver={handlePointerOver}
+              onPointerOut={handlePointerOut}
+              userData={userData}
+            >
+              <meshBasicMaterial
+                ref={plaqueMatRef}
+                map={cartelTexture}
+                transparent
+                opacity={0.94}
+                side={THREE.DoubleSide}
+                toneMapped={false}
+              />
+            </mesh>
+          </group>
+        )}
+
+        {/* Halo local coloré sur le socle en marbre clair */}
+        <pointLight position={[0, 1.55, 0]} intensity={3.2} distance={6.0} color={exhibit.accentColor} />
+
+        {/* Artefact holographique agrandi en lévitation (aligné sur le regard 1,65–2,02 m) */}
+        <Float
+          speed={2.1}
+          rotationIntensity={0.42}
+          floatIntensity={0.48}
+          floatingRange={[-0.06, 0.1]}
+        >
+          <group
+            position={[0, 1.98, 0]}
             onClick={handleClick}
             onPointerOver={handlePointerOver}
             onPointerOut={handlePointerOut}
-            userData={userData}
           >
-            <meshBasicMaterial
-              ref={plaqueMatRef}
-              map={cartelTexture}
-              transparent
-              opacity={0.94}
-              side={THREE.DoubleSide}
-              toneMapped={false}
-            />
-          </mesh>
-        </group>
-      )}
-
-      {/* Halo local coloré sur le socle en marbre clair */}
-      <pointLight position={[0, 1.55, 0]} intensity={3.2} distance={6.0} color={exhibit.accentColor} />
-
-      {/* Artefact holographique agrandi en lévitation (aligné sur le regard 1,65–2,02 m) */}
-      <Float
-        speed={2.1}
-        rotationIntensity={0.42}
-        floatIntensity={0.48}
-        floatingRange={[-0.06, 0.1]}
-      >
-        <group
-          position={[0, 1.98, 0]}
-          onClick={handleClick}
-          onPointerOver={handlePointerOver}
-          onPointerOut={handlePointerOut}
-        >
-          <group ref={artifactGroupRef} name={`artifact-${exhibit.id}`}>
-            {exhibit.modelUrl ? (
-              <ModelErrorBoundary fallback={fallbackArtifact}>
-                <Suspense fallback={fallbackArtifact}>
-                  <GltfArtifact url={exhibit.modelUrl} userData={userData} />
-                </Suspense>
-              </ModelErrorBoundary>
-            ) : (
-              fallbackArtifact
-            )}
+            <group ref={artifactGroupRef} name={`artifact-${exhibit.id}`}>
+              {exhibit.modelUrl ? (
+                <ModelErrorBoundary fallback={fallbackArtifact}>
+                  <Suspense fallback={fallbackArtifact}>
+                    <GltfArtifact url={exhibit.modelUrl} userData={userData} />
+                  </Suspense>
+                </ModelErrorBoundary>
+              ) : (
+                fallbackArtifact
+              )}
+            </group>
           </group>
-        </group>
-      </Float>
+        </Float>
+      </group>
     </group>
   )
 }

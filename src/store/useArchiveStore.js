@@ -30,11 +30,13 @@ const CLOSED_MODALS = {
   isForgeOpen: false,
   modeMenuOpen: false,
   portalQuizOpen: false,
+  ending2006Open: false,
 }
 
 export const useArchiveStore = create((set, get) => ({
   hasEntered: false,
   introDone: false,
+  bedroomIntroActive: false,
   introRunId: 0,
   isCinematicPlaying: false,
   cinematicStartedAt: 0,
@@ -55,6 +57,8 @@ export const useArchiveStore = create((set, get) => ({
   collapseStartedAt: 0,
   collapseForcePlacement: null,
   storyCompleted: false,
+  ending2006Open: false,
+  ending2006StartedAt: 0,
   isIndexOpen: false,
   isEpilogueOpen: false,
   isGuideOpen: false,
@@ -80,12 +84,16 @@ export const useArchiveStore = create((set, get) => ({
     set((state) => ({
       hasEntered: true,
       introDone: false,
+      bedroomIntroActive: true,
       introRunId: state.introRunId + 1,
       isCinematicPlaying: true,
       cinematicStartedAt: performance.now(),
       cinematicFadeOut: false,
     }))
   },
+
+  setBedroomIntroActive: (active) =>
+    set((state) => (state.bedroomIntroActive === active ? state : { bedroomIntroActive: active })),
 
   replayIntro: () => {
     const { isMuted } = get()
@@ -99,6 +107,7 @@ export const useArchiveStore = create((set, get) => ({
       is404Open: false,
       hasEntered: true,
       introDone: false,
+      bedroomIntroActive: true,
       introRunId: state.introRunId + 1,
       isCinematicPlaying: true,
       cinematicStartedAt: performance.now(),
@@ -120,6 +129,7 @@ export const useArchiveStore = create((set, get) => ({
     set((state) => ({
       hasEntered: true,
       introDone: true,
+      bedroomIntroActive: false,
       isCinematicPlaying: false,
       cinematicFadeOut: true,
       recenterNonce: doRecenter ? state.recenterNonce + 1 : state.recenterNonce,
@@ -244,6 +254,34 @@ export const useArchiveStore = create((set, get) => ({
       hoveredExhibit: null,
       recenterNonce: state.recenterNonce + 1,
     }))
+  },
+
+  triggerEnding2006: () => {
+    soundEngine.stopCollapseAlarm()
+    soundEngine.stopCinematicScore()
+    set({
+      ...CLOSED_MODALS,
+      is404Open: false,
+      hasEntered: true,
+      introDone: true,
+      isCinematicPlaying: false,
+      collapsePhase: 'idle',
+      collapseProgress: 0,
+      collapseStartedAt: 0,
+      collapseForcePlacement: null,
+      teleportState: null,
+      hoveredExhibit: null,
+      ending2006Open: true,
+      ending2006StartedAt: performance.now(),
+    })
+  },
+
+  closeEnding2006: () => {
+    soundEngine.stopCinematicScore()
+    set({
+      ending2006Open: false,
+      ending2006StartedAt: 0,
+    })
   },
 
   toggleEraMode: () => {

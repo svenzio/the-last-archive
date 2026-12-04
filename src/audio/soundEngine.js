@@ -12,6 +12,16 @@ const AUDIO_FILES = {
   solarSwell: 'solar-swell.mp3',
   glassShatter: 'glass-shatter.mp3',
   awakeningChime: 'awakening-chime.mp3',
+  bedSheetsRustle: 'bed-sheets-rustle.mp3',
+  alarm2046: 'alarm-2046.mp3',
+  shockTinnitus: 'shock-tinnitus.mp3',
+  faintThud: 'faint-thud.mp3',
+  rewind2006: 'rewind-2006.mp3',
+  lofi2006Room: 'lofi-2006-room.mp3',
+  city2046Ambience: 'city-2046-ambience.mp3',
+  voiceWakeup: 'voice-wakeup.mp3',
+  voiceShock2046: 'voice-shock-2046.mp3',
+  voiceFaint: 'voice-faint.mp3',
 }
 
 function resolveAudioUrl(filename) {
@@ -31,6 +41,11 @@ class ProceduralSoundEngine {
     this.cinematicBusGain = null
     this.cinematicGain = null
     this.cinematicSessionId = 0
+    this.cityAmbienceGain = null
+    this.cityAmbienceFilter = null
+    this.cityAmbienceBaseVol = 0.36
+    this.cityAmbienceMuffled = false
+    this.activeVoiceCount = 0
     this.alarmNodes = []
     this.alarmTimer = null
     this.completeTimer = null
@@ -340,6 +355,10 @@ class ProceduralSoundEngine {
     this.cinematicNodes = []
     this.cinematicGain = null
     this.cinematicBusGain = null
+    this.cityAmbienceGain = null
+    this.cityAmbienceFilter = null
+    this.cityAmbienceMuffled = false
+    this.activeVoiceCount = 0
 
     if (busNode) {
       try {
@@ -659,6 +678,209 @@ class ProceduralSoundEngine {
     this._playCinematicTrack('awakeningChime', { volume: 0.5, fadeIn: 0.25 }, () => {
       this.playOpenArchive()
     })
+  }
+
+  // Intro 3D Chambre Temps 1 : froissement doux de draps + respiration calme (bed-sheets-rustle.mp3)
+  playBedSheetsRustle() {
+    this._playCinematicTrack('bedSheetsRustle', { volume: 0.56, fadeIn: 0.12 })
+  }
+
+  // Intro 3D Chambre Temps 2 : carillon matinal futuriste sobre qui s'arrête net (alarm-2046.mp3)
+  playAlarm2046() {
+    this._playCinematicTrack('alarm2046', { volume: 0.52, fadeIn: 0.04 }, () => {
+      this.playHoloTransmission(0.75)
+    })
+  }
+
+  // Intro 3D Chambre Temps 3 : souffle coupé + acouphène progressif + battement cardiaque (shock-tinnitus.mp3)
+  playShockTinnitus() {
+    this._playCinematicTrack('shockTinnitus', { volume: 0.55, fadeIn: 0.02 }, () => {
+      this.playChronoShift('2026')
+    })
+  }
+
+  // Intro 3D Chambre Temps 4 : chute sourde au sol + réverbération étouffée (faint-thud.mp3)
+  playFaintThud() {
+    this._playCinematicTrack('faintThud', { volume: 0.62, fadeIn: 0.01 }, () => {
+      this.playChronoShift('2026')
+    })
+  }
+
+  // Finale 2006 : cassette VHS / bande magnétique qui rembobine -20 ans (rewind-2006.mp3)
+  playRewind2006() {
+    this._ensureCinematicBus()
+    this._playCinematicTrack('rewind2006', { volume: 0.56, fadeIn: 0.04 }, () => {
+      this.playTimeWarp(true)
+    })
+  }
+
+  // Finale 2006 : ambiance réaliste PC 2006 (ventilateur + disque dur) + pluie calme (lofi-2006-room.mp3)
+  playLofi2006Room() {
+    this._ensureCinematicBus()
+    this._playCinematicTrack('lofi2006Room', { volume: 0.44, loop: true, fadeIn: 0.85 })
+  }
+
+  // Ambiance métropole 2046 en hauteur (souffle + navettes Doppler, duckable -5 dB sous la voix + low-pass chute)
+  startCity2046Ambience(volume = 0.36) {
+    const ctx = this._ensureContext()
+    if (!ctx || !this.masterGain) return
+    this.cityAmbienceBaseVol = volume
+    this.cityAmbienceMuffled = false
+
+    const launchWithBuffer = (buffer) => {
+      if (!buffer || !this.ctx || !this.cinematicBusGain || this.cityAmbienceGain) return
+      try {
+        const now = this.ctx.currentTime
+        const source = this.ctx.createBufferSource()
+        source.buffer = buffer
+        source.loop = true
+
+        const filter = this.ctx.createBiquadFilter()
+        filter.type = 'lowpass'
+        filter.frequency.setValueAtTime(18000, now)
+        filter.Q.setValueAtTime(0.7, now)
+
+        const gain = this.ctx.createGain()
+        const target = this.activeVoiceCount > 0 ? volume * 0.562 : volume
+        gain.gain.setValueAtTime(0.0001, now)
+        gain.gain.linearRampToValueAtTime(target, now + 0.9)
+
+        source.connect(filter)
+        filter.connect(gain)
+        gain.connect(this.cinematicBusGain)
+        source.start(now)
+
+        this.cityAmbienceFilter = filter
+        this.cityAmbienceGain = gain
+        this.cinematicNodes.push(source, filter, gain)
+      } catch {
+        // Ignore
+      }
+    }
+
+    this._ensureCinematicBus()
+    const cached = this.buffers.get('city2046Ambience')
+    if (cached) {
+      launchWithBuffer(cached)
+      return
+    }
+
+    const sessionAtCall = this.cinematicSessionId
+    this.loadBuffer('city2046Ambience').then((decoded) => {
+      if (decoded && this.cinematicSessionId === sessionAtCall && !this.cityAmbienceMuffled) {
+        launchWithBuffer(decoded)
+      }
+    })
+  }
+
+  _updateCityAmbienceDucking() {
+    if (!this.ctx || !this.cityAmbienceGain || this.cityAmbienceMuffled) return
+    const now = this.ctx.currentTime
+    // Ducking -5 dB (facteur ~0.562) tant qu'une réplique vocale est en cours
+    const target =
+      this.activeVoiceCount > 0 ? this.cityAmbienceBaseVol * 0.562 : this.cityAmbienceBaseVol
+    try {
+      this.cityAmbienceGain.gain.cancelScheduledValues(now)
+      this.cityAmbienceGain.gain.setValueAtTime(
+        Math.max(0.0001, this.cityAmbienceGain.gain.value),
+        now,
+      )
+      this.cityAmbienceGain.gain.linearRampToValueAtTime(target, now + 0.24)
+    } catch {
+      // Ignore
+    }
+  }
+
+  // Coupure étouffée (oreilles qui se bouchent) de l'ambiance ville au moment de la chute au sol (18.2 s)
+  muffleAndStopCity2046Ambience() {
+    this.cityAmbienceMuffled = true
+    if (!this.ctx) return
+    const now = this.ctx.currentTime
+    if (this.cityAmbienceFilter) {
+      try {
+        this.cityAmbienceFilter.frequency.cancelScheduledValues(now)
+        this.cityAmbienceFilter.frequency.setValueAtTime(
+          Math.max(120, this.cityAmbienceFilter.frequency.value),
+          now,
+        )
+        this.cityAmbienceFilter.frequency.exponentialRampToValueAtTime(150, now + 0.62)
+      } catch {
+        // Ignore
+      }
+    }
+    if (this.cityAmbienceGain) {
+      try {
+        this.cityAmbienceGain.gain.cancelScheduledValues(now)
+        this.cityAmbienceGain.gain.setValueAtTime(
+          Math.max(0.0001, this.cityAmbienceGain.gain.value),
+          now,
+        )
+        this.cityAmbienceGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.92)
+      } catch {
+        // Ignore
+      }
+    }
+  }
+
+  // Voix réelle enregistrée d'Eliott (raccordée au cinematicBusGain + ducking automatique -5 dB de la ville)
+  playVoiceLine(key, volume = 0.9) {
+    const ctx = this._ensureContext()
+    if (!ctx || !this.masterGain) return
+    this._ensureCinematicBus()
+
+    const startVoice = (buffer) => {
+      if (!buffer || !this.ctx || !this.cinematicBusGain) return
+      try {
+        const now = this.ctx.currentTime
+        const source = this.ctx.createBufferSource()
+        source.buffer = buffer
+
+        const gain = this.ctx.createGain()
+        gain.gain.setValueAtTime(0.0001, now)
+        gain.gain.linearRampToValueAtTime(volume, now + 0.025)
+
+        source.connect(gain)
+        gain.connect(this.cinematicBusGain)
+
+        this.activeVoiceCount += 1
+        this._updateCityAmbienceDucking()
+
+        source.onended = () => {
+          this.activeVoiceCount = Math.max(0, this.activeVoiceCount - 1)
+          this._updateCityAmbienceDucking()
+        }
+
+        source.start(now)
+        this.cinematicNodes.push(source, gain)
+      } catch {
+        // Ignore
+      }
+    }
+
+    const cached = this.buffers.get(key)
+    if (cached) {
+      startVoice(cached)
+      return
+    }
+
+    const sessionAtCall = this.cinematicSessionId
+    this.loadBuffer(key).then((decoded) => {
+      if (decoded && this.cinematicSessionId === sessionAtCall && this.cinematicBusGain) {
+        startVoice(decoded)
+      }
+    })
+  }
+
+  playVoiceWakeup() {
+    this.playVoiceLine('voiceWakeup', 0.92)
+  }
+
+  playVoiceShock2046() {
+    this.playVoiceLine('voiceShock2046', 0.94)
+  }
+
+  playVoiceFaint() {
+    this.playVoiceLine('voiceFaint', 0.92)
   }
 
   // Alarme de rupture temporelle Salle 2 (Web Audio API multicouche, arrêt propre via stopCollapseAlarm)

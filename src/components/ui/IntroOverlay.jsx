@@ -3,6 +3,7 @@ import { useArchiveStore } from '../../store/useArchiveStore'
 import {
   CINEMATIC_ACTS,
   CINEMATIC_TOTAL_DURATION,
+  WAKEUP_START_SEC,
   getActForElapsed,
 } from '../../data/cinematicActs'
 import { soundEngine } from '../../audio/soundEngine'
@@ -13,9 +14,6 @@ function formatTimecode(sec) {
   return `00:${String(s).padStart(2, '0')}`
 }
 
-// Jalons sonores multicouches (en secondes) synchronisés aux 6 actes cinéma
-const HOLO_PULSE_TIMES = [18.1, 19.9, 21.7, 23.4, 25.1]
-
 export function IntroOverlay() {
   const hasEntered = useArchiveStore((state) => state.hasEntered)
   const isCinematicPlaying = useArchiveStore((state) => state.isCinematicPlaying)
@@ -24,14 +22,16 @@ export function IntroOverlay() {
   const introRunId = useArchiveStore((state) => state.introRunId)
   const enterArchive = useArchiveStore((state) => state.enterArchive)
   const finishCinematic = useArchiveStore((state) => state.finishCinematic)
+  const setBedroomIntroActive = useArchiveStore((state) => state.setBedroomIntroActive)
 
   const [elapsedSec, setElapsedSec] = useState(0)
   const firedCuesRef = useRef(new Set())
 
-  // Orchestration temporelle du sound design multicouche MP3 sur 55 s (zéro voix IA robotique)
+  // Timeline audio & voix d'Eliott synchronisée au millimètre sur 24 s (zéro temps mort)
   useEffect(() => {
     if (!isCinematicPlaying) {
       firedCuesRef.current.clear()
+      setBedroomIntroActive(false)
       return undefined
     }
 
@@ -46,81 +46,76 @@ export function IntroOverlay() {
     const syncTimeline = () => {
       const elapsed = Math.max(0, (performance.now() - cinematicStartedAt) / 1000)
       setElapsedSec(elapsed)
+      // Bascule silencieuse pendant le noir complet (18.75..20.25 s) : démonte BedroomIntro3D et réactive le musée
+      setBedroomIntroActive(elapsed < 19.25)
 
-      // Acte I (0 -> 9 s) : terminal + battement de cœur & riser de tension
-      if (elapsed >= 0.0 && elapsed < 9.0) {
-        triggerOnce('act1_typing', () => {
-          soundEngine.playTypingGlitch()
-          soundEngine.playHeartbeatRiser()
-        })
-      }
-
-      // Acte II (9 -> 17 s) : emballement du prompt puis impact trou de ver Interstellar/Inception
-      if (elapsed >= 9.0 && elapsed < 17.0) {
-        triggerOnce('act2_surge', () => {
-          soundEngine.playActTransition()
-          soundEngine.playTypingGlitch()
-        })
-      }
-      if (elapsed >= 13.8 && elapsed < 17.0) {
-        triggerOnce('act2_braam', () => {
-          soundEngine.playCinemaBraam(0.56)
+      // 0.0 s -> 3.5 s : pénombre 2026, froissement des draps + fermeture des paupières
+      if (elapsed >= 0.0 && elapsed < 3.5) {
+        triggerOnce('t1_sheets', () => {
+          soundEngine.duckCinematicDrone(0.05, 0.35)
+          soundEngine.playBedSheetsRustle()
         })
       }
 
-      // Acte III (17 -> 27 s) : vortex spatio-temporel + 5 micro-impulsions holo sur les percées
-      if (elapsed >= 17.0 && elapsed < 27.0) {
-        triggerOnce('act3_warp', () => {
-          soundEngine.playTimeWarp(true)
-        })
-        for (let i = 0; i < HOLO_PULSE_TIMES.length; i += 1) {
-          if (elapsed >= HOLO_PULSE_TIMES[i] && elapsed < HOLO_PULSE_TIMES[i] + 1.2) {
-            triggerOnce(`act3_holo_${i}`, () => {
-              soundEngine.playHoloTransmission(0.52)
-            })
-          }
-        }
-      }
-
-      // Acte IV (27 -> 38 s) : nappe harmonique solaire majestueuse + ducking du drone sombre
-      if (elapsed >= 26.8 && elapsed < 38.0) {
-        triggerOnce('act4_solar', () => {
-          soundEngine.duckCinematicDrone(0.11, 1.1)
-          soundEngine.playSolarSwell()
+      // 3.5 s : bascule lumineuse 2046 + alarme sobre + ambiance ville 2046 (navettes Doppler)
+      if (elapsed >= 3.5 && elapsed < 18.2) {
+        triggerOnce('t2_2046_city', () => {
+          soundEngine.playAlarm2046()
+          soundEngine.startCity2046Ambience(0.36)
         })
       }
 
-      // Acte V (38 -> 47 s) : brisure cristalline + impact grave + aspiration inverse vers 2026
-      if (elapsed >= 38.0 && elapsed < 47.0) {
-        triggerOnce('act5_rupture', () => {
-          soundEngine.duckCinematicDrone(0.24, 0.35)
-          soundEngine.playCinemaBraam(0.58)
-          soundEngine.playGlassShatter()
-        })
-      }
-      if (elapsed >= 46.1 && elapsed < 47.0) {
-        triggerOnce('act5_vacuum', () => {
-          soundEngine.duckCinematicDrone(0.05, 0.7)
+      // 4.8 s : voix réelle Eliott (« Mmh... attends... il est quelle heure là ? », ducking -5 dB auto)
+      if (elapsed >= 4.8 && elapsed < 9.5) {
+        triggerOnce('t2_voice_wakeup', () => {
+          soundEngine.playVoiceWakeup()
         })
       }
 
-      // Acte VI (47 -> 55 s) : réveil apaisant, souffle & accord cristallin + Chrono-Scanner
-      if (elapsed >= 47.0) {
-        triggerOnce('act6_awakening', () => {
+      // 9.5 s : approche baie vitrée (2 pas) + fixe 2046 -> voix choc Eliott + acouphène
+      if (elapsed >= 9.5 && elapsed < 15.5) {
+        triggerOnce('t3_shock_voice', () => {
+          soundEngine.playFootstep()
+          soundEngine.playVoiceShock2046()
+          soundEngine.playShockTinnitus()
+        })
+      }
+      if (elapsed >= 10.35 && elapsed < 12.0) {
+        triggerOnce('t3_step2', () => soundEngine.playFootstep())
+      }
+
+      // 15.5 s : vertige progressif -> voix évanouissement Eliott
+      if (elapsed >= 15.5 && elapsed < 18.2) {
+        triggerOnce('t4_voice_faint', () => {
+          soundEngine.playVoiceFaint()
+        })
+      }
+
+      // 18.2 s : basculement caméra au sol + impact lourd parquet + coupure étouffée de la ville 2046
+      if (elapsed >= 18.2 && elapsed < WAKEUP_START_SEC) {
+        triggerOnce('t4_faint_thud', () => {
+          soundEngine.duckCinematicDrone(0.03, 0.4)
+          soundEngine.muffleAndStopCity2046Ambience()
+          soundEngine.playFaintThud()
+        })
+      }
+
+      // 20.0 s -> 24.0 s : réveil dans Salle 1 lumineuse du musée 2046
+      if (elapsed >= WAKEUP_START_SEC) {
+        triggerOnce('t5_awakening', () => {
           soundEngine.playAwakeningChime()
-          soundEngine.duckCinematicDrone(0.16, 1.8)
+          soundEngine.duckCinematicDrone(0.14, 1.4)
         })
       }
     }
 
     syncTimeline()
-    const interval = setInterval(syncTimeline, 65)
+    const interval = setInterval(syncTimeline, 55)
     return () => {
       clearInterval(interval)
     }
-  }, [isCinematicPlaying, cinematicStartedAt, introRunId])
+  }, [isCinematicPlaying, cinematicStartedAt, introRunId, setBedroomIntroActive])
 
-  // Ouverture douce des bandes noires 2.39:1 à la fin de la cinématique
   if (hasEntered && !isCinematicPlaying && cinematicFadeOut) {
     return (
       <div className="cinematic-letterbox cinematic-letterbox--closing" aria-hidden="true">
@@ -130,14 +125,16 @@ export function IntroOverlay() {
     )
   }
 
-  // Court-métrage cinéma 6 actes (55 s)
+  // Intro 3D temps réel « Réveil en 2046 » (24 s, 5 temps, voix réelles + trafic aérien)
   if (hasEntered && isCinematicPlaying) {
     const currentAct = getActForElapsed(elapsedSec)
     const progressPct = Math.min(100, (elapsedSec / CINEMATIC_TOTAL_DURATION) * 100)
 
     return (
       <div
-        className={`intro-overlay cinema-intro ${currentAct.index === 5 ? 'cinema-intro--wakeup' : ''}`}
+        className={`intro-overlay cinema-intro cinema-intro--live3d ${
+          currentAct.index === 4 ? 'cinema-intro--wakeup' : ''
+        }`}
         role="status"
         aria-live="polite"
       >
@@ -152,14 +149,14 @@ export function IntroOverlay() {
               </span>
               <span className="cinematic-act-title">{currentAct.title}</span>
               <span className="cinema-timecode" aria-hidden="true">
-                {formatTimecode(elapsedSec)} / 00:55
+                {formatTimecode(elapsedSec)} / 00:24
               </span>
             </div>
             <button
               type="button"
               className="cinematic-skip-btn"
               onClick={() => finishCinematic(true)}
-              aria-label="Passer la cinématique (touche Espace)"
+              aria-label="Passer l'introduction (touche Espace)"
             >
               PASSER [ESPACE]
             </button>
@@ -237,9 +234,9 @@ export function IntroOverlay() {
         </h1>
 
         <p className="intro-subtitle">
-          Projeté de 2026 vers 2046 par un prompt inconnu, vos souvenirs du futur s&apos;effacent.
-          Explorez la galerie lumineuse et restaurez cinq avancées décisives de l&apos;Humanité
-          (2006–2046) avant qu&apos;elles ne disparaissent.
+          Endormi le 3 décembre 2026 à Lille, vous vous réveillez vingt ans plus tard en 2046.
+          Explorez la galerie lumineuse, restaurez cinq avancées décisives de l&apos;Humanité et
+          ramenez-les vingt ans en arrière, jusqu&apos;en 2006.
         </p>
 
         <dl className="intro-controls">
@@ -253,7 +250,7 @@ export function IntroOverlay() {
           </div>
           <div className="intro-controls__row">
             <dt>CLIC / E</dt>
-            <dd>Restaurer et consulter une archive</dd>
+            <dd>Restaurer une archive · Interagir</dd>
           </div>
           <div className="intro-controls__row">
             <dt>V · I · T · C · L · F</dt>
@@ -271,7 +268,7 @@ export function IntroOverlay() {
             ENTRER DANS L&apos;ARCHIVE
           </button>
           <span className="intro-audio-note">
-            COURT-MÉTRAGE 6 ACTES (55 S) · 10 PISTES MP3 CINÉMA
+            INTRO 3D TEMPS RÉEL (24 S) · VOIX &amp; VILLE 2046 · 20 PISTES MP3
           </span>
         </div>
       </div>

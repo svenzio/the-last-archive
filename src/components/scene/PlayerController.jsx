@@ -106,6 +106,7 @@ export function PlayerController() {
   const isForgeOpen = useArchiveStore((state) => state.isForgeOpen)
   const modeMenuOpen = useArchiveStore((state) => state.modeMenuOpen)
   const portalQuizOpen = useArchiveStore((state) => state.portalQuizOpen)
+  const ending2006Open = useArchiveStore((state) => state.ending2006Open)
   const is404Open = useArchiveStore((state) => state.is404Open)
   const teleportState = useArchiveStore((state) => state.teleportState)
   const recenterNonce = useArchiveStore((state) => state.recenterNonce)
@@ -156,6 +157,7 @@ export function PlayerController() {
     } else if (hasEntered) {
       yawRef.current = 0
       pitchRef.current = 0
+      camera.up.set(0, 1, 0)
       camera.rotation.order = 'YXZ'
       camera.rotation.set(0, 0, 0)
       camera.fov = DEFAULT_FOV
@@ -169,6 +171,7 @@ export function PlayerController() {
       } else {
         camera.position.set(0, 1.65, 8.2)
       }
+      camera.updateMatrixWorld()
     }
   }, [isCinematicPlaying, hasEntered, getThree])
 
@@ -178,6 +181,7 @@ export function PlayerController() {
     if (
       (!introDone ||
         collapsePhase !== 'idle' ||
+        ending2006Open ||
         selectedExhibit ||
         isIndexOpen ||
         isEpilogueOpen ||
@@ -197,6 +201,7 @@ export function PlayerController() {
     introDone,
     isCinematicPlaying,
     collapsePhase,
+    ending2006Open,
     selectedExhibit,
     isIndexOpen,
     isEpilogueOpen,
@@ -514,6 +519,7 @@ export function PlayerController() {
         state.isForgeOpen ||
         state.modeMenuOpen ||
         state.portalQuizOpen ||
+        state.ending2006Open ||
         state.is404Open
       ) {
         return
@@ -539,7 +545,11 @@ export function PlayerController() {
         hitTarget?.object?.userData?.isMonolith &&
         (state.portalUnlocked || state.isComplete)
       ) {
-        state.openEpilogue()
+        if (state.storyCompleted || state.gameMode === 'free') {
+          state.triggerEnding2006()
+        } else {
+          state.openEpilogue()
+        }
       } else if (!state.portalUnlocked && state.gameMode === 'story' && bodyRef.current) {
         // Proximité directe devant le Portail Nord verrouillé en Mode Histoire -> ouvre le QCM
         const tr = bodyRef.current.translation()
@@ -594,6 +604,7 @@ export function PlayerController() {
       if (
         !state.introDone ||
         Boolean(state.teleportState) ||
+        state.ending2006Open ||
         state.selectedExhibit ||
         state.isIndexOpen ||
         state.isEpilogueOpen ||
@@ -706,7 +717,7 @@ export function PlayerController() {
       return
     }
 
-    // Phase 2 : Cinématique cinéma 4 scènes (24 s) — Scènes 1-3 en 2D, Scène 4 réveil 3D direct dans le musée
+    // Phase 2 : Intro 3D temps réel (28 s) — Temps 1-4 gérés par BedroomIntro3D, Temps 5 (24->28 s) réveil dans Salle 1
     if (cinematic) {
       if (body) {
         const vel = body.linvel()
@@ -714,6 +725,14 @@ export function PlayerController() {
       }
 
       const sec = Math.max(0, (performance.now() - state.cinematicStartedAt) / 1000)
+
+      // Temps 1-4 (0 -> 24 s) : laisse BedroomIntro3D piloter la caméra dans la chambre isolée
+      if (sec < WAKEUP_START_SEC) {
+        playerMotionRef.current.wakeUpProgress = 0
+        bodySyncRef.current?.(threeState, dt)
+        return
+      }
+
       const wakeUpProgress = THREE.MathUtils.clamp(
         (sec - WAKEUP_START_SEC) / (CINEMATIC_TOTAL_DURATION - WAKEUP_START_SEC),
         0,
@@ -725,7 +744,7 @@ export function PlayerController() {
       const camY = tr ? tr.y + EYE_OFFSET_Y : 1.65
       const camZ = tr ? tr.z : 8.2
 
-      // Redressement organique de la tête et mise au point FOV pendant l'ouverture des paupières (19 -> 24 s)
+      // Redressement organique de la tête et mise au point FOV pendant l'ouverture des paupières en Salle 1 (24 -> 28 s)
       const settle = smoothstep(0.06, 0.88, wakeUpProgress)
       const wakePitch =
         wakeUpProgress > 0
@@ -734,6 +753,7 @@ export function PlayerController() {
       const wakeYaw = wakeUpProgress > 0 ? -0.075 * Math.sin(wakeUpProgress * Math.PI) : 0
       const targetFov = THREE.MathUtils.lerp(66, DEFAULT_FOV, settle)
 
+      camera.up.set(0, 1, 0)
       camera.position.set(camX, camY, camZ)
       camera.rotation.order = 'YXZ'
       camera.rotation.set(wakePitch, wakeYaw, 0)
@@ -1179,7 +1199,9 @@ export function PlayerController() {
       const hitTarget =
         hitObj?.userData?.exhibitData ??
         hitObj?.userData?.portalData ??
-        hitObj?.userData?.monolithData ??
+        (storyCompleted || gameMode === 'free'
+          ? hitObj?.userData?.sleepData
+          : hitObj?.userData?.monolithData) ??
         null
 
       if ((hitTarget?.id ?? null) !== (hoveredExhibit?.id ?? null)) {

@@ -5,6 +5,7 @@ import { MeshReflectorMaterial } from '@react-three/drei'
 import { CuboidCollider, RigidBody } from '@react-three/rapier'
 import { useArchiveStore } from '../../store/useArchiveStore'
 import { EXHIBITS } from '../../data/exhibitData'
+import { WAKEUP_START_SEC } from '../../data/cinematicActs'
 import '../../shaders/HologramMaterial'
 import '../../shaders/BlackHoleMaterial'
 
@@ -237,6 +238,7 @@ export function MuseumRoom() {
   const eraBlendRef = useRef(0)
   const lastDustEraRef = useRef(-1)
 
+  const museumRootRef = useRef(null)
   const portalGroupRef = useRef(null)
   const leftDoorRef = useRef(null)
   const rightDoorRef = useRef(null)
@@ -248,7 +250,9 @@ export function MuseumRoom() {
 
   const portalUnlocked = useArchiveStore((state) => state.portalUnlocked)
   const discoveredIds = useArchiveStore((state) => state.discoveredIds)
+  const bedroomIntroActive = useArchiveStore((state) => state.bedroomIntroActive)
   const openEpilogue = useArchiveStore((state) => state.openEpilogue)
+  const triggerEnding2006 = useArchiveStore((state) => state.triggerEnding2006)
   const openPortalQuiz = useArchiveStore((state) => state.openPortalQuiz)
   const setHoveredExhibit = useArchiveStore((state) => state.setHoveredExhibit)
 
@@ -298,9 +302,18 @@ export function MuseumRoom() {
     }),
     [],
   )
+  const sleepCapsuleHoverData = useMemo(
+    () => ({
+      id: 'CAPSULE 2006',
+      title: "S'ENDORMIR — REMONTER EN 2006",
+      isMonolith: true,
+      isSleepCapsule: true,
+    }),
+    [],
+  )
   const monolithUserData = useMemo(
-    () => ({ isMonolith: true, monolithData: monolithHoverData }),
-    [monolithHoverData],
+    () => ({ isMonolith: true, monolithData: monolithHoverData, sleepData: sleepCapsuleHoverData }),
+    [monolithHoverData, sleepCapsuleHoverData],
   )
 
   const wallTransforms = useMemo(
@@ -801,9 +814,22 @@ export function MuseumRoom() {
 
   // Animation 60 FPS : CHRONO-SHIFT 2046<->2026 temps réel, porte, anneaux, poussières (0 setState, 0 alloc)
   useFrame((state, delta) => {
+    const storeState = useArchiveStore.getState()
+    // Masque le musée pendant l'intro 3D dans la chambre (Temps 1->4) pour isoler l'éclairage et économiser les draw calls
+    const inBedroomIntro =
+      storeState.bedroomIntroActive ||
+      (storeState.hasEntered &&
+        storeState.isCinematicPlaying &&
+        (performance.now() - storeState.cinematicStartedAt) / 1000 < WAKEUP_START_SEC)
+    if (museumRootRef.current) {
+      museumRootRef.current.visible = !inBedroomIntro
+    }
+    if (inBedroomIntro) {
+      return
+    }
+
     const elapsed = state.clock.elapsedTime
     const dt = Math.min(delta, 0.05)
-    const storeState = useArchiveStore.getState()
     const targetOpen = storeState.portalUnlocked ? 1 : 0
     const targetEra = storeState.eraMode === '2026' ? 1 : 0
     const cPhase = storeState.collapsePhase
@@ -1139,7 +1165,7 @@ export function MuseumRoom() {
       <color attach="background" args={['#b8cde3']} />
       <fog attach="fog" args={['#d6e1ec', 18, 52]} />
 
-      <group name="museum-room">
+      <group ref={museumRootRef} visible={!bedroomIntroActive} name="museum-room">
         {/* Collisions physiques fixes : galerie principale + alcôve du Sanctuaire */}
         <RigidBody type="fixed" colliders={false} name="room-colliders">
           <CuboidCollider
@@ -1197,24 +1223,26 @@ export function MuseumRoom() {
           </RigidBody>
         )}
 
-        {/* Sol en marbre clair / béton poli architectural optimisé GPU (20m x 20m, frustumCulled={false}) */}
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} frustumCulled={false} receiveShadow>
-          <planeGeometry args={[ROOM_SIZE, ROOM_SIZE]} />
-          <MeshReflectorMaterial
-            ref={floorMatRef}
-            blur={[128, 64]}
-            resolution={256}
-            mixBlur={0.88}
-            mixStrength={1.25}
-            roughness={0.36}
-            depthScale={0.45}
-            minDepthThreshold={0.4}
-            maxDepthThreshold={1.4}
-            color="#cfd8e3"
-            metalness={0.14}
-            mirror={0.35}
-          />
-        </mesh>
+        {/* Sol en marbre clair / béton poli architectural optimisé GPU (démonté durant la chambre 2046 pour éviter la passe miroir) */}
+        {!bedroomIntroActive && (
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} frustumCulled={false} receiveShadow>
+            <planeGeometry args={[ROOM_SIZE, ROOM_SIZE]} />
+            <MeshReflectorMaterial
+              ref={floorMatRef}
+              blur={[128, 64]}
+              resolution={256}
+              mixBlur={0.88}
+              mixStrength={1.25}
+              roughness={0.36}
+              depthScale={0.45}
+              minDepthThreshold={0.4}
+              maxDepthThreshold={1.4}
+              color="#cfd8e3"
+              metalness={0.14}
+              mirror={0.35}
+            />
+          </mesh>
+        )}
 
         {/* Sol clair de la Salle 2 / Sanctuaire de Synthèse (14m x 16m, z = -10..-26) */}
         <mesh
@@ -1434,7 +1462,7 @@ export function MuseumRoom() {
           />
         </mesh>
 
-        {/* Monolithe sculptural sombre dans la Salle 2 / Sanctuaire */}
+        {/* Monolithe / Capsule de Sommeil Temporelle dans la Salle 2 (Retourne en 2006 une fois débloqué) */}
         <group
           position={[0, 0, MONOLITH_Z]}
           name="synthesis-monolith"
@@ -1443,14 +1471,20 @@ export function MuseumRoom() {
             if (!st.portalUnlocked && !st.isComplete) return
             event.stopPropagation()
             event.nativeEvent?.stopPropagation?.()
-            openEpilogue()
+            if (st.storyCompleted || st.gameMode === 'free') {
+              triggerEnding2006()
+            } else {
+              openEpilogue()
+            }
           }}
           onPointerOver={(event) => {
             const st = useArchiveStore.getState()
             if (!st.portalUnlocked && !st.isComplete) return
             event.stopPropagation()
             document.body.style.cursor = 'pointer'
-            setHoveredExhibit(monolithHoverData)
+            setHoveredExhibit(
+              st.storyCompleted || st.gameMode === 'free' ? sleepCapsuleHoverData : monolithHoverData,
+            )
           }}
           onPointerOut={(event) => {
             event.stopPropagation()

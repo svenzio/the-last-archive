@@ -26,60 +26,40 @@ test.describe('THE LAST ARCHIVE — Parcours critique + Défis FST, myDiL & CGI'
     const canvas = page.locator('#museum-canvas-container canvas').first()
     await expect(canvas).toBeVisible({ timeout: 15_000 })
 
-    // 2. Écran d'accueil -> Court-métrage cinéma 6 actes (55 s) -> Captures des 6 actes + 10 MP3 + skip Espace
+    // 2. Écran d'accueil -> Intro 3D temps réel Chambre 2046 (24 s, 5 temps) -> Captures + 20 MP3 + skip Espace
     await expect(page.locator('#intro-title')).toHaveText('THE LAST ARCHIVE')
     await page.locator('.intro-enter-btn').click()
 
     await expect(page.locator('.cinema-intro')).toBeVisible()
     await expect(page.locator('.cinema-canvas')).toBeVisible()
-    await expect(page.locator('.cinema-timeline__tick')).toHaveCount(6)
-    await expect(page.locator('.cinematic-act-code')).toHaveText('ACTE I / VI')
-    await expect(page.locator('.cinematic-act-title')).toHaveText('LILLE, 3 DÉCEMBRE 2026, 16H39')
+    await expect(page.locator('.cinema-timeline__tick')).toHaveCount(5)
+    await expect(page.locator('.cinematic-act-code')).toHaveText('TEMPS I / V')
+    await expect(page.locator('.cinematic-act-title')).toHaveText('LILLE, 3 DÉCEMBRE 2026 — 02H14')
 
-    // Acte I (t = 5.6 s) : pluie nocturne sur Lille, bokeh néon, frappe en direct du prompt
+    // Temps 2 (t = 7.4 s) : Réveil 2046, lampe en lévitation, Smart Glass, trafic volant & écran holo bureau
     await page.evaluate(() => {
-      window.__ARCHIVE_STORE__.setState({ cinematicStartedAt: performance.now() - 5600 })
+      window.__ARCHIVE_STORE__.setState({ cinematicStartedAt: performance.now() - 7400 })
     })
-    await page.waitForTimeout(320)
-    await page.screenshot({ path: 'tests/screenshots/cinema-act1-lille-2026.png' })
+    await expect(page.locator('.cinematic-act-code')).toHaveText('TEMPS II / V')
+    await page.waitForTimeout(420)
+    await page.screenshot({ path: 'tests/screenshots/bedroom-intro-2046.png' })
 
-    // Acte II (t = 14.6 s) : singularité du prompt, code 3D, foudre, fissures et trou de ver
+    // Temps 3 (t = 13.6 s) : Devant la baie Smart Glass (navettes volantes) + zoom choc sur 03 DÉC. 2046
     await page.evaluate(() => {
-      window.__ARCHIVE_STORE__.setState({ cinematicStartedAt: performance.now() - 14600 })
+      window.__ARCHIVE_STORE__.setState({ cinematicStartedAt: performance.now() - 13600 })
     })
-    await expect(page.locator('.cinematic-act-code')).toHaveText('ACTE II / VI')
-    await page.waitForTimeout(320)
-    await page.screenshot({ path: 'tests/screenshots/cinema-act2-singularity.png' })
+    await expect(page.locator('.cinematic-act-code')).toHaveText('TEMPS III / V')
+    await expect(page.locator('.cinematic-bar__subtitle')).toContainText('2046... Vingt ans ont disparu en une nuit.')
+    await page.waitForTimeout(420)
+    await page.screenshot({ path: 'tests/screenshots/bedroom-shock-2046.png' })
+    const bedroomStats = await page.evaluate(() => window.__CAMERA_DEBUG__.getRenderStats())
+    expect(bedroomStats.calls).toBeLessThan(96)
 
-    // Acte III (t = 23.6 s) : corridor temporel 2026->2046, vortex + hologramme géant + compteur
+    // Temps 5 (t = 22.0 s) : Réveil dans THE LAST ARCHIVE Salle 1 (paupières + flou + Chrono-Scanner)
     await page.evaluate(() => {
-      window.__ARCHIVE_STORE__.setState({ cinematicStartedAt: performance.now() - 23600 })
+      window.__ARCHIVE_STORE__.setState({ cinematicStartedAt: performance.now() - 22000 })
     })
-    await expect(page.locator('.cinematic-act-code')).toHaveText('ACTE III / VI')
-    await page.waitForTimeout(320)
-    await page.screenshot({ path: 'tests/screenshots/cinema-act3-corridor.png' })
-
-    // Acte IV (t = 31.2 s) : Âge d'Or de 2046, mégalopole blanche & or, anneaux orbitaux, rayons volumétriques
-    await page.evaluate(() => {
-      window.__ARCHIVE_STORE__.setState({ cinematicStartedAt: performance.now() - 31200 })
-    })
-    await expect(page.locator('.cinematic-act-code')).toHaveText('ACTE IV / VI')
-    await page.waitForTimeout(320)
-    await page.screenshot({ path: 'tests/screenshots/cinema-act4-golden-2046.png' })
-
-    // Acte V (t = 41.2 s) : Rupture mémorielle, 64 éclats de verre en apesanteur + retour 2046->2026
-    await page.evaluate(() => {
-      window.__ARCHIVE_STORE__.setState({ cinematicStartedAt: performance.now() - 41200 })
-    })
-    await expect(page.locator('.cinematic-act-code')).toHaveText('ACTE V / VI')
-    await page.waitForTimeout(320)
-    await page.screenshot({ path: 'tests/screenshots/cinema-act5-rupture.png' })
-
-    // Acte VI (t = 50.8 s) : Réveil dans THE LAST ARCHIVE (paupières + flou + poignet Chrono-Scanner 3D)
-    await page.evaluate(() => {
-      window.__ARCHIVE_STORE__.setState({ cinematicStartedAt: performance.now() - 50800 })
-    })
-    await expect(page.locator('.cinematic-act-code')).toHaveText('ACTE VI / VI')
+    await expect(page.locator('.cinematic-act-code')).toHaveText('TEMPS V / V')
     await expect(page.locator('.cinema-intro--wakeup')).toBeVisible()
     await expect(page.locator('.cinematic-bar__subtitle')).toContainText(
       '2046 — Vous vous réveillez dans la Salle 1 de The Last Archive',
@@ -87,14 +67,14 @@ test.describe('THE LAST ARCHIVE — Parcours critique + Défis FST, myDiL & CGI'
     await page.waitForTimeout(420)
     await page.screenshot({ path: 'tests/screenshots/cinema-act6-awakening.png' })
 
-    // Skip instantané par Espace
+    // Skip instantané par Espace (démontage complet de BedroomIntro3D)
     await page.keyboard.press('Space')
     await expect(page.locator('.cinema-intro')).toHaveCount(0)
     await expect(page.locator('.cinematic-act-code')).toHaveCount(0)
     const introSkipped = await page.evaluate(() => window.__ARCHIVE_STORE__.getState().introDone)
     expect(introSkipped).toBe(true)
 
-    // Vérifie que les 10 pistes audio MP3 Open Source répondent en 200 OK (en parallèle)
+    // Vérifie que les 20 pistes audio MP3 (dont city-2046-ambience, faint-thud et les 3 voice-*.mp3) répondent en 200 OK
     const audioStatuses = await page.evaluate(async () => {
       const files = [
         './audio/cinematic-drone.mp3',
@@ -107,6 +87,16 @@ test.describe('THE LAST ARCHIVE — Parcours critique + Défis FST, myDiL & CGI'
         './audio/solar-swell.mp3',
         './audio/glass-shatter.mp3',
         './audio/awakening-chime.mp3',
+        './audio/bed-sheets-rustle.mp3',
+        './audio/alarm-2046.mp3',
+        './audio/shock-tinnitus.mp3',
+        './audio/faint-thud.mp3',
+        './audio/rewind-2006.mp3',
+        './audio/lofi-2006-room.mp3',
+        './audio/city-2046-ambience.mp3',
+        './audio/voice-wakeup.mp3',
+        './audio/voice-shock-2046.mp3',
+        './audio/voice-faint.mp3',
       ]
       return Promise.all(
         files.map(async (url) => {
@@ -441,22 +431,24 @@ test.describe('THE LAST ARCHIVE — Parcours critique + Défis FST, myDiL & CGI'
     await guideDialog.locator('.archive-close-btn').click()
     await expect(guideDialog).toHaveCount(0)
 
-    // 7. Index -> Contrôles de session Jury + Rejeu cinématique + Démo Trou Noir + Hyper-Saut + 404
+    // 7. Index -> Contrôles de session Jury + Rejeu intro 3D + Démo Trou Noir + Finale 2006 + Hyper-Saut + 404
     await page.keyboard.press('Tab')
     const indexDialog = page.locator('dialog.archive-index-dialog[open]')
     await expect(indexDialog).toBeVisible()
     const btnReplayIntro = indexDialog.getByTestId('btn-demo-replay-intro')
     const btnModeSelect = indexDialog.getByTestId('btn-demo-mode-select')
     const btnDemoBlackhole = indexDialog.getByTestId('btn-demo-blackhole')
+    const btnDemoEnding2006 = indexDialog.getByTestId('btn-demo-ending-2006')
     await expect(btnReplayIntro).toBeVisible()
     await expect(btnModeSelect).toBeVisible()
     await expect(btnDemoBlackhole).toBeVisible()
+    await expect(btnDemoEnding2006).toBeVisible()
     await page.screenshot({ path: 'tests/screenshots/archive-index-demo-controls.png' })
 
-    // Rejouer la cinématique depuis l'Index -> .intro-overlay réapparaît -> Space skip immédiat
+    // Rejouer l'intro 3D depuis l'Index -> .intro-overlay réapparaît -> Space skip immédiat
     await btnReplayIntro.click()
     await expect(page.locator('.intro-overlay')).toBeVisible()
-    await expect(page.locator('.cinematic-act-code')).toHaveText('ACTE I / VI')
+    await expect(page.locator('.cinematic-act-code')).toHaveText('TEMPS I / V')
     await page.keyboard.press('Space')
     await expect(page.locator('.intro-overlay')).toHaveCount(0)
     const resumedAfterReplay = await page.evaluate(() => ({
@@ -475,6 +467,22 @@ test.describe('THE LAST ARCHIVE — Parcours critique + Défis FST, myDiL & CGI'
     expect(demoBhPos).toBeLessThan(-15.0)
     await page.keyboard.press('Escape')
     await expect(page.locator('.blackhole-overlay')).toHaveCount(0, { timeout: 4_000 })
+
+    // Finale narrative : Retour en 2006 (-20 ans) depuis Tab -> rembobinage -> écran CRT 2006 -> retour musée
+    await page.keyboard.press('Tab')
+    await expect(indexDialog).toBeVisible()
+    await btnDemoEnding2006.click()
+    const endingOverlay = page.locator('.ending-2006-overlay')
+    await expect(endingOverlay).toBeVisible({ timeout: 4_000 })
+    await page.keyboard.press('Space')
+    await expect(endingOverlay).toHaveAttribute('data-stage', 'crt-2006', { timeout: 4_000 })
+    await expect(endingOverlay).toContainText('3 DÉCEMBRE 2006 — LÀ OÙ TOUT A COMMENCÉ')
+    await page.waitForTimeout(250)
+    await page.screenshot({ path: 'tests/screenshots/ending-2006.png' })
+    await endingOverlay.getByTestId('btn-ending-continue').click()
+    await expect(endingOverlay).toHaveCount(0, { timeout: 4_000 })
+    const postEndingStats = await page.evaluate(() => window.__CAMERA_DEBUG__.getRenderStats())
+    expect(postEndingStats.calls).toBeLessThan(96)
 
     // Rouvre l'Index et déclenche un Hyper-Saut Temporel vers l'Archive 2 (Vaccins à ARNm)
     await page.keyboard.press('Tab')
